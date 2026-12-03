@@ -62,6 +62,18 @@
     const t = Math.max(0, Math.min(1, ((point.x - line.a.x) * dx + (point.y - line.a.y) * dy) / (dx * dx + dy * dy)));
     return Math.hypot(point.x - line.a.x - t * dx, point.y - line.a.y - t * dy);
   }
+  // Only a real west-to-east footpoint crossing of the authored B line
+  // can request the Starroad transition. Never trigger on a tap or path probe.
+  function crossesEastExit(from, to, line = B_LINE) {
+    if (!validPoint(from) || !validPoint(to) || !validLine(line) ||
+        line.a.x !== line.b.x || from.x >= line.a.x || to.x < line.a.x) return false;
+    return intersects(from, to, line.a, line.b);
+  }
+  const STARROAD_SPAWN = Object.freeze({
+    player: Object.freeze({x:108,y:488}),
+    companion: Object.freeze({x:52,y:488}),
+    direction: 'right'
+  });
   function createFeedbackThrottle(intervalMs = 1500) {
     if (!Number.isFinite(intervalMs) || intervalMs < 0) throw new TypeError('Invalid feedback interval');
     let last = -Infinity;
@@ -75,5 +87,5 @@
       reset() { last = -Infinity; },
     });
   }
-  return Object.freeze({ KNOWLEDGE_EVENT, REF, B_LINE, validLine, routeKnown, wouldBlock, distanceToLine, createFeedbackThrottle });
+  return Object.freeze({ KNOWLEDGE_EVENT, REF, B_LINE, validLine, routeKnown, wouldBlock, distanceToLine, crossesEastExit, STARROAD_SPAWN, createFeedbackThrottle });
 });
