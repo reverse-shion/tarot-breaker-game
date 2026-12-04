@@ -19,7 +19,7 @@
   }
 
   const rescue = "hoshisuna_caritas_rescued";
-  const handoff = root.TarotProgressResume;
+  const handoff = root.TarotProgressCore.arrivalHandoff;
   let token, store, initial, settled = false;
   function read() {
     const load = progress.load();

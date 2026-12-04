@@ -70,7 +70,21 @@ test('Continue fails closed on status labels, invalid history/location, extra fi
 
 for (const route of Registry.routes.slice(1)) test(`durable arrival and replay: ${route.reason}`, () => {
   const sourceSpawn = Registry.maps[route.sourceMapId].defaultSpawnId;
-  const h = harness(route, record(route.sourceMapId, sourceSpawn));
+  let state = record(route.sourceMapId, sourceSpawn);
+  if (route.reason === 'garden_to_hoshisuna') {
+    const previous = harness(route, state);
+    assert.equal(previous.issue().reason, 'missing-prerequisite');
+    assert.equal(previous.session.writes, 0);
+    const joined = [...history, 'garden_shiopon_meet', 'garden_lumiere_gate'];
+    for (const completed of ['garden_star_gate_anomaly', 'garden_star_sand_route_known']) {
+      const locked = harness(route, record(route.sourceMapId, sourceSpawn, [...joined, completed], 'joined_with_shion'));
+      assert.equal(locked.issue().reason, 'missing-prerequisite');
+      assert.equal(locked.session.writes, 0);
+    }
+    state = record(route.sourceMapId, sourceSpawn,
+      [...joined, 'garden_star_gate_anomaly', 'garden_star_sand_route_known'], 'joined_with_shion');
+  }
+  const h = harness(route, state);
   const issued = h.issue(); assert.equal(issued.ok, true); assert(Object.isFrozen(issued.receipt.sourceState.checkpoint));
   assert.equal(h.claim().ok, true); assert.equal(h.envelope().phase, 'claimed');
   const reloaded = Resume.createHandoffStore(h.dependencies);

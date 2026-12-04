@@ -14,10 +14,19 @@ function page(search, localStorage=memory(), sessionStorage=memory()) {
   function run(source){return vm.runInContext(source,ctx);}
   function load(file){run(fs.readFileSync(path.join(__dirname,"..",file),"utf8"));}
   run("window=globalThis");
-  for(const module of ["route-registry.js","progress.js","progress-resume.js","public-continue.js"])load(module);
+  // Use the actual receiver dependencies. Continue and the sender live on separate pages.
+  const html = fs.readFileSync(path.join(__dirname, "..", "hoshisuna-main.html"), "utf8");
+  const scripts = Array.from(html.matchAll(/<script src="\.\/([^"?]+)(?:\?[^"]*)?"/g), match => match[1]);
+  const receiver = scripts.indexOf("hoshisuna-public-entry.js");
+  assert.ok(receiver >= 0);
+  for (const file of scripts.slice(0, receiver)) {
+    if (file !== "runtime-entry.js") load(file); // The internal-navigation guard is supplied below.
+  }
+  assert.equal(run("typeof TarotProgressResume"), "undefined");
+  assert.equal(run("typeof TarotPublicContinue"), "undefined");
   run(`const p=TarotProgressCore.createProgress();
     const edge={sourceMapId:"star_gate_garden",destinationMapId:"hoshisuna",spawnId:"west_entrance",reason:"garden_to_hoshisuna"};
-    const readiness=Object.fromEntries(TarotProgressResume.READINESS_KEYS.map(key=>[key,true]));
+    const readiness=Object.fromEntries(TarotProgressCore.arrivalHandoff.READINESS_KEYS.map(key=>[key,true]));
     const garden={version:1,checkpoint:{mapId:"star_gate_garden",spawnId:"south_gate"},companion:"joined_with_shion",
       completedEvents:["alenon_prologue","landing_devil_memory","garden_shiopon_meet","garden_lumiere_gate","garden_star_gate_anomaly","garden_star_sand_route_known"]};
     const TarotRuntimeEntry={requireInternal:()=>({ok:true})};window.TarotRuntimeEntry=TarotRuntimeEntry;`);
@@ -27,13 +36,18 @@ function page(search, localStorage=memory(), sessionStorage=memory()) {
 test("garden arrival remains durable until the initialized star road has actually settled",()=>{
   const browser=page("?from=garden");
   const {run}=browser;
-  run(`localStorage.setItem(TarotProgressCore.STORAGE_KEY,JSON.stringify(garden));
-    TarotProgressResume.createHandoffStore({storage:sessionStorage,now:Date.now,createToken:()=>"journey"}).issue({edge,state:garden});
-    TarotHoshisunaEntry.prepare();`);
+  run("localStorage.setItem(TarotProgressCore.STORAGE_KEY, JSON.stringify(garden))");
+  const sender = require("../progress-resume.js").createHandoffStore({
+    storage:browser.sessionStorage, now:Date.now, createToken:()=>"journey",
+  });
+  const request = JSON.parse(run("JSON.stringify({edge,state:garden})"));
+  assert.equal(sender.issue(request).ok, true);
+  run("TarotHoshisunaEntry.prepare()");
   assert.throws(()=>run("TarotHoshisunaEntry.settle({...readiness,companionPlaced:false})"));
   assert.equal(run("p.load().state.checkpoint.mapId"),"star_gate_garden");
   run("TarotHoshisunaEntry.settle(readiness)");
-  assert.equal(run("TarotPublicContinue.assess(p.load()).url"),"./hoshisuna-main.html?entry=continue");
+  const title = require("../public-continue.js");
+  assert.equal(title.assess(JSON.parse(run("JSON.stringify(p.load())"))).url,"./hoshisuna-main.html?entry=continue");
   const again=page("?entry=continue",browser.localStorage,browser.sessionStorage);
   again.run("TarotHoshisunaEntry.prepare();TarotHoshisunaEntry.settle(readiness)");
   assert.equal(again.run("TarotHoshisunaEntry.rescued"),false);
