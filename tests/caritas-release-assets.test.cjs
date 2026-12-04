@@ -35,3 +35,13 @@ test('all Caritas reaction portraits and every farewell frame ship with the rele
     shippedFile('./assets/events/hoshisuna/caritas/sg_rise_' + String(frame).padStart(2, '0') + '.webp');
   }
 });
+
+test('the regular title and Garden load their required companion sheets from the same release', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const config = /<script\b[^>]*src="\.\/game\.js[^"]*"[^>]*>/.exec(html)[0];
+  const base = /data-shiopon-base="([^"]+)"/.exec(config)[1];
+  assert.equal(base, './assets/sprites/shiopon/');
+  for (const pose of ['idle', 'walk_down', 'walk_up', 'walk_left', 'walk_right']) {
+    shippedFile(base + 'shiopon_' + pose + '.png');
+  }
+});
