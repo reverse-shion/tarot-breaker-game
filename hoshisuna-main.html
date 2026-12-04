@@ -54,6 +54,10 @@
       }
     </style>
     <script src="./runtime-entry.js?v=title-entry-v1"></script>
+<script src="./route-registry.js"></script>
+<script src="./progress.js"></script>
+<script src="./progress-resume.js"></script>
+<script src="./hoshisuna-public-entry.js"></script>
 <style id="hoshisuna-only-scene">
 /* Use main Garden's existing two-layer waterfall animation with Starroad's waterfall-only overlay. */
 .scene-background,.scene-fountain-base,.scene-fountain-water,
@@ -76,19 +80,8 @@
     <script>
       (function () {
         var params = new URLSearchParams(location.search);
-        var fromLanding = params.get("from") === "landing";
-        var gardenResume = !params.has("from") && /^garden-resume-(before-shiopon|after-shiopon|after-lumiere)$/.test(params.get("dev") || "");
-        var publicGardenResume = params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
-          !params.has("from") && !params.has("dev");
-        if ((fromLanding && !params.has("dev")) || publicGardenResume) {
-          var admitted = window.TarotRuntimeEntry?.requireInternal({title:"./index.html"});
-          if (!admitted?.ok) {
-            window.__tarotRuntimeEntryRejected = true;
-            document.documentElement.style.visibility = "hidden";
-            return;
-          }
-        }
-        fromLanding = fromLanding || gardenResume || publicGardenResume || params.get('dev') === 'hoshisuna';
+        if (window.__tarotRuntimeEntryRejected) return;
+        var fromLanding = window.TarotHoshisunaEntry?.publicMode || params.get("dev") === "hoshisuna";
         document.body.dataset.enteringFromLanding = fromLanding ? "true" : "false";
         if (fromLanding) {
           // A stalled asset or failed deferred script must reach the existing

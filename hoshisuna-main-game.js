@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  if (window.__TAROT_STAGE3_ENTRY_REJECTED__ === true) return;
+  if (window.__tarotRuntimeEntryRejected || window.__TAROT_STAGE3_ENTRY_REJECTED__ === true) return;
 
   const canvas = document.getElementById("game");
   let ctx = canvas.getContext("2d", { alpha: true });
@@ -76,15 +76,15 @@
   const params = new URLSearchParams(location.search);
   // Isolated Hoshisuna map selector. Main actor, camera, controls, sprites,
   // routing, and Shiopon follow algorithms below remain identical to main.
-  const hoshisunaIsolated = location.pathname.endsWith("/hoshisuna-main.html") && params.get("dev") === "hoshisuna";
-  const transformationReplay = hoshisunaIsolated &&
+  const hoshisunaIsolated = location.pathname.endsWith("/hoshisuna-main.html") && (window.TarotHoshisunaEntry?.publicMode || params.get("dev") === "hoshisuna");
+  const transformationReplay = hoshisunaIsolated && !window.TarotHoshisunaEntry?.publicMode &&
     params.getAll("preview").length === 1 && ["manifestation", "encounter"].includes(params.get("preview"));
   const stage3Dev = ["star-gate-full", "star-gate-from-lumiere"].includes(params.get("dev")) && window.__TAROT_DEV_STAGE3__ === true;
   const stage3Runtime = stage3Dev || window.__TAROT_PUBLIC_STAR_GATE__ === true;
   const enteringFromLanding = params.get("from") === "landing";
   const gardenResumeDev = stage3Dev || (params.get("from") === null &&
     /^garden-resume-(before-shiopon|after-shiopon|after-lumiere)$/.test(params.get("dev") || ""));
-  const gardenResumePublic = params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
+  const gardenResumePublic = !hoshisunaIsolated && params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
     !params.has("from") && !params.has("dev");
   const enteringGardenRuntime = enteringFromLanding || gardenResumeDev || gardenResumePublic || hoshisunaIsolated;
   const landingResumeDevId = enteringFromLanding && /^landing-resume-(arrival|memory-complete|waiting)$/.test(params.get("dev") || "")
@@ -3952,6 +3952,7 @@
       lumiereManifest = await lumiereResponse.json();
       validateLumiereManifest(lumiereManifest);
 
+      window.TarotHoshisunaEntry?.prepare();
       await loadCollision();
       const southExitRef = collision.nearestWalkable(DEFAULT_SPAWN);
       if (!hoshisunaIsolated && (!southExitRef || southExitRef.y >= DEFAULT_SPAWN.y))
@@ -4109,6 +4110,14 @@
         document.body.classList.add("scene-rendered");
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (document.body.classList.contains("scene-load-error")) return;
+        window.TarotHoshisunaEntry?.settle({
+          assetsReady: ready && map.complete && map.naturalWidth > 0,
+          collisionReady: !!collision,
+          spawnResolved: player.x === 108 * scale.x && player.y === 488 * scale.y,
+          historyRestored: true,
+          companionPlaced: shiopon.following && !shiopon.hidden && shiopon.x === 52 * scale.x && shiopon.y === 488 * scale.y,
+          arrivalSettled: running && document.body.classList.contains("scene-rendered"),
+        });
         clearTimeout(window.gardenArrivalTimeout);
       }
       document.body.classList.remove("scene-booting", "scene-load-error", "scene-rendered");

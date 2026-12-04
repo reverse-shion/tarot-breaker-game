@@ -2,10 +2,11 @@
 (function(){
 "use strict";
 const params=new URLSearchParams(location.search);
-if(!location.pathname.endsWith("/hoshisuna-main.html")||params.get("dev")!=="hoshisuna")return;
+const publicEntry=window.TarotHoshisunaEntry;
+if(!location.pathname.endsWith("/hoshisuna-main.html")||(!publicEntry?.publicMode&&params.get("dev")!=="hoshisuna"))return;
 // Explicit preview URL only. The ordinary ?dev=hoshisuna encounter keeps all
 // previously saved battle resume semantics; replay never reads or writes them.
-const previewMode=params.getAll("preview").length===1?params.get("preview"):null;
+const previewMode=!publicEntry&&params.getAll("preview").length===1?params.get("preview"):null;
 const encounterPreview=previewMode==="encounter";
 const actorEditorPreview=encounterPreview&&params.get("editor")==="actors";
 const transformationReplay=previewMode==="manifestation"||encounterPreview;
@@ -18,7 +19,7 @@ const SHORT_READING_TITLES=Object.freeze({
  "希望":"願いを目印に","癒し":"心を開いて","願い":"応えられる場所"
 });
 if(!C){console.error("[Caritas] Battle core missing");return;}
-const onceKey="tb:dev:caritas:word-guide-once";
+const onceKey=publicEntry?null:"tb:dev:caritas:word-guide-once";
 const OWNER="hoshisuna_caritas_prompt";
 const APPROACH_RADIUS=88,REARM_RADIUS=145;
 const CARITAS_GAZE=Object.freeze({x:1013,y:210});
@@ -117,13 +118,14 @@ const replayStore=Object.freeze({
  getItem:key=>key===SAVE_KEY?replaySavedRaw:null,
  setItem:(key,value)=>{if(key!==SAVE_KEY)throw Error("invalid-replay-key");replaySavedRaw=String(value);}
 });
-const checkpointStore=transformationReplay?replayStore:localStorage;
+const checkpointStore=publicEntry||transformationReplay?replayStore:localStorage;
 const runId=()=>globalThis.crypto?.randomUUID?.()||"caritas-"+Date.now()+"-"+Math.random().toString(36).slice(2);
 let record=S.create(battle,runId()),savedRaw=null,saveBlocked=false,recovery=false,retrySave=null;
 const HEART_VOICE_KEY="tb:dev:caritas:heart-voice:";
 function loadHeartVoiceTurns(){
  heartVoiceTurns=Object.create(null);
  try{
+  if(publicEntry)return;
   const value=JSON.parse(sessionStorage.getItem(HEART_VOICE_KEY+record.battleRunId)||"{}");
   if(!value||typeof value!=="object"||Array.isArray(value))return;
   for(const state of ["closed","storm","wavering"]){
@@ -141,7 +143,7 @@ function playHeartVoiceOnce(){
  const voice=C.observation(battle).voices;
  if(!Array.isArray(voice)||!voice.length)return false;
  heartVoiceTurns[state]=battle.turn;
- try{sessionStorage.setItem(HEART_VOICE_KEY+record.battleRunId,JSON.stringify(heartVoiceTurns));}catch(_){}
+ try{if(!publicEntry)sessionStorage.setItem(HEART_VOICE_KEY+record.battleRunId,JSON.stringify(heartVoiceTurns));}catch(_){}
  saySequence(voice.map(line=>["カリタス",line]),()=>render());
  return true;
 }
@@ -185,7 +187,7 @@ function clearCheckpoint(onSuccess){
 function restoreCheckpoint(){
  // Dedicated preview starts before the first encounter on every page load.
  // Existing localStorage data is not inspected, reset or overwritten.
- if(transformationReplay)return false;
+ if(publicEntry||transformationReplay)return false;
  try{
   savedRaw=checkpointStore.getItem(SAVE_KEY);if(!savedRaw)return false;
   const data=JSON.parse(savedRaw);record=S.migrate(data,runId());
@@ -311,7 +313,7 @@ function beginBattle(){
  story="battle";root.dataset.phase="battle";modalIndex=-1;readingOpen=false;committing=false;
  checkpoint();render();
  window.dispatchEvent(new Event("tarot-breaker:hoshisuna-battle-start"));
- if(!once){once=true;try{sessionStorage.setItem(onceKey,"1");}catch(_){}toast("月・力・星のカードをタップして意味を選ぼう");}
+ if(!once){once=true;try{if(onceKey)sessionStorage.setItem(onceKey,"1");}catch(_){}toast("月・力・星のカードをタップして意味を選ぼう");}
  playHeartVoiceOnce();
 }
 const TECHNIQUES=Object.freeze({
@@ -797,6 +799,7 @@ function offerAgain(){
  beginRegroup(()=>{story="choice";showPrompt();});
 }
 function tick(){
+ if(!done && publicEntry?.rescued && sceneReady()){completeMapReturn();return;}
  if(story!=="idle"||done||!sceneReady())return;
  const distance=distanceToCaritas();
  // Direct encounter preview opens near the star-beast. Trigger without requiring
@@ -1214,7 +1217,7 @@ function moveViewedCard(step){
 function choose(index,word){
  if(specialLocked())return;
  if(modalIndex!==index||story!=="battle"||dialogueBusy||committing||suspended()||battle.phase!=="read")return;
- if(!once){once=true;try{sessionStorage.setItem(onceKey,"1");}catch(_){}}
+ if(!once){once=true;try{if(onceKey)sessionStorage.setItem(onceKey,"1");}catch(_){}}
  summaryEditing=false;
  battle=C.select(battle,index,word);modalIndex=-1;render();
  if(tactical&&deliveryMethod==="select"&&!ui.completion.hidden){const next=battle.words.findIndex(value=>!value);ui.completionCards.children[next<0?index:next]?.focus?.({preventScroll:true});}
@@ -1411,6 +1414,11 @@ function finish(){
 }
 function completeMapReturn(){
  if(done)return;
+ if(publicEntry && !publicEntry.rescued){
+  let saved=false;
+  try{saved=publicEntry.saveRescue();}catch(_){}
+  if(!saved){root.hidden=false;showSaveProblem("救済の記録を保存できません。",completeMapReturn);return;}
+ }
  // Clear canvas actor and hostile miasma before exposing the world map.
  window.TarotHoshisunaManifestation?.clear?.();
  window.TarotHoshisunaAbyss?.setPhase?.("cleared");
@@ -1427,7 +1435,7 @@ function init(){
  const shell=document.getElementById("game-shell");
  if(!shell||!document.getElementById("hoshisuna-caritas"))return;
  if(!window.TarotDialogueUI?.bind){console.error("[Caritas] Shared main dialogue unavailable");return;}
- try{once=sessionStorage.getItem(onceKey)==="1";}catch(_){once=false;}
+ try{once=!!onceKey&&sessionStorage.getItem(onceKey)==="1";}catch(_){once=false;}
  prompt=newEl("aside");prompt.id="star-gate-interaction-choice";prompt.hidden=true;prompt.setAttribute("aria-label","獣の異変");
  const promptText=newEl("div","",INSPECT_CHOICE);promptText.id="star-gate-interaction-text";
  const options=newEl("div","star-gate-interaction-actions");
@@ -1703,7 +1711,7 @@ function init(){
  if(actorEditorPreview&&ui.camera){
   busy=true;lock();story="battle";root.hidden=false;render();
  }else if(!restoreCheckpoint())render();
- if(!transformationReplay)window.addEventListener("storage",event=>{if(event.key===SAVE_KEY&&event.newValue!==savedRaw)recoveryScreen();});
+ if(!publicEntry&&!transformationReplay)window.addEventListener("storage",event=>{if(event.key===SAVE_KEY&&event.newValue!==savedRaw)recoveryScreen();});
  timer=setInterval(tick,160);
  document.addEventListener("visibilitychange",()=>{if(suspended())pauseCinematic();else resumeCinematic();});
  window.addEventListener("pagehide",()=>{pageAway=true;pauseCinematic();clearInterval(timer);timer=0;clearTimeout(toastTimer);ui.toast.hidden=true;});
