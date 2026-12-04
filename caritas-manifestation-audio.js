@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const params=new URLSearchParams(location.search);
-  if(!location.pathname.endsWith("/hoshisuna-main.html")||params.get("dev")!=="hoshisuna")return;
+  if(!location.pathname.endsWith("/hoshisuna-main.html")||(window.TarotHoshisunaEntry?.publicMode!==true&&params.get("dev")!=="hoshisuna"))return;
   let session=null;
   const allowed=()=>window.TarotAudio?.enabled===true&&!document.hidden;
   function clear(){

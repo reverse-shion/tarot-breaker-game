@@ -37,7 +37,7 @@
     if(locked)return;
     const next=measure();
     if(next.width>0&&next.height>0&&
-       (Math.abs(next.width-size.width)>.5||Math.abs(next.height-size.height)>.5))apply(true);
+       (!shown||Math.abs(next.width-size.width)>.5||Math.abs(next.height-size.height)>.5))apply(true);
    },
    focus(){if(locked)return;frozen=freeze();locked=true;paint({mode:'INPUT_LOCK',...size,frozen,instant:true});},
    blur(){if(!locked)return;locked=false;frozen=null;apply(true);},
@@ -46,7 +46,8 @@
  }
  function mount({root,arena,input,actors,frame,statusBand}){
   const params=new URLSearchParams(location.search);
-  if(!location.pathname.endsWith('/hoshisuna-main.html')||params.get('dev')!=='hoshisuna'||params.getAll('camera').length!==1||params.get('camera')!=='a02')return null;
+  const devCamera=params.get('dev')==='hoshisuna'&&params.getAll('camera').length===1&&params.get('camera')==='a02';
+  if(!location.pathname.endsWith('/hoshisuna-main.html')||!(window.TarotHoshisunaEntry?.publicMode===true||devCamera))return null;
   root.dataset.cameraLayout='a02';
   const world=document.createElement('div');world.className='cb-battle-world';
   const background=document.createElement('div');background.className='cb-world-background';

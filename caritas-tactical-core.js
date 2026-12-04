@@ -1,7 +1,11 @@
 /* Opt-in battle rules. Legacy arithmetic and special transactions stay intact. */
 (function(root,factory){
  if(typeof module==='object'&&module.exports)module.exports=factory;
- else if(location.pathname.endsWith('/hoshisuna-main.html')&&new URLSearchParams(location.search).get('dev')==='hoshisuna'&&new URLSearchParams(location.search).get('battle')==='tactical')root.CaritasBattleCore=factory(root.CaritasBattleCore);
+ else if(location.pathname.endsWith('/hoshisuna-main.html')){
+  const params=new URLSearchParams(location.search);
+  const devTactical=params.get('dev')==='hoshisuna'&&params.get('battle')==='tactical';
+  if(root.TarotHoshisunaEntry?.publicMode===true||devTactical)root.CaritasBattleCore=factory(root.CaritasBattleCore);
+ }
 })(typeof window!=='undefined'?window:this,function(Base){
  'use strict';
  const RULES='tactical-v1';
