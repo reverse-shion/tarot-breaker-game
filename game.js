@@ -121,6 +121,7 @@
   let ready = false;
   let running = false;
   let leavingMap = false;
+  let departingForStarroad = false;
   let gardenExitArmed = false;
   let gardenExitRef = { ...DEFAULT_SPAWN };
   const eastPassage = window.TarotGardenEastPassage;
@@ -834,6 +835,39 @@
 
     player.x = next.x * scale.x;
     player.y = next.y * scale.y;
+
+    if (enteringGardenRuntime && !params.has("dev") && next.moving &&
+        eastPassage?.crossesEastExit(from, next)) {
+      if (eastPassageDialogueActive || sceneLockOwner || outsideInteraction || controls.state.suspended ||
+          window.TarotDialogue?.getState?.().active || !shiopon.following || shiopon.hidden) {
+        player.x = from.x * scale.x;
+        player.y = from.y * scale.y;
+        controls.cancel("starroad-passage-unavailable");
+        return;
+      }
+      controls.cancel("starroad-passage");
+      let departed = false;
+      try {
+        const loaded = window.TarotProgressCore.createProgress().load();
+        if (loaded.status === "valid" && loaded.state.companion === "joined_with_shion") {
+          const issued = eastPassage.issueDeparture(window.TarotProgressResume, window.sessionStorage,
+            loaded.state, () => window.crypto.randomUUID());
+          if (issued.ok) {
+            leavingMap = true;
+            departed = window.TarotRuntimeEntry.navigate("./hoshisuna-main.html?from=garden").ok;
+          }
+        }
+      } catch (error) {
+        console.warn("[Starroad] departure unavailable", error);
+      }
+      departingForStarroad = departed;
+      if (!departed) {
+        leavingMap = false;
+        player.x = from.x * scale.x;
+        player.y = from.y * scale.y;
+      }
+      return;
+    }
 
     if (next.y < gardenExitRef.y - 8) gardenExitArmed = true;
 
@@ -2564,6 +2598,11 @@
   );
   window.addEventListener("keyup", (event) => { releaseKeys.delete(event.key); controls?.keyUp(event.key); });
   window.addEventListener("blur", () => clearInput("blur"));
+  window.addEventListener("pageshow", event => {
+    // Back can restore the departed Garden from the page cache. Re-enter
+    // through Title so Continue reads the actual durable checkpoint.
+    if (event.persisted && departingForStarroad) location.replace("./index.html");
+  });
   window.addEventListener("pagehide", () => clearInput("pagehide"));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearInput("hidden");

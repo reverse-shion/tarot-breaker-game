@@ -479,3 +479,45 @@ test('preview asset configuration loads the same game and rejects invalid collis
   assert.equal(h.errors.length, 0);
   const bad = await boot({ badCollision: true }); assert.equal(bad.elements.start.disabled, true); assert.equal(bad.errors.length, 1);
 });
+
+test('Garden issues one public handoff only after a real unlocked eastward player step', async () => {
+  const gate = require('../garden-east-passage.js');
+  const resume = require('../progress-resume.js');
+  const core = require('../progress.js');
+  const data = new Map();
+  const storage = {getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value)};
+  const completedEvents = ['alenon_prologue', 'landing_devil_memory', 'garden_shiopon_meet',
+    'garden_lumiere_gate', 'garden_star_gate_anomaly', 'garden_star_sand_route_known'];
+  const source = {version:1, checkpoint:{mapId:'star_gate_garden',spawnId:'south_gate'},
+    completedEvents, companion:'joined_with_shion'};
+  storage.setItem(core.STORAGE_KEY, JSON.stringify(source));
+  const navigations = [];
+  const dialogue = {active:false, joined:true};
+  const h = await boot({dialogueState:dialogue, configure({window}) {
+    window.sessionStorage = storage;
+    window.crypto = {randomUUID: () => 'test-garden-departure'};
+    window.TarotGardenEastPassage = {...gate, routeKnown: () => gate.routeKnown(storage)};
+    window.TarotProgressCore = {createProgress: () => core.createProgress({storage})};
+    window.TarotProgressResume = resume;
+    window.TarotRuntimeEntry = {navigate(url) {navigations.push(url); return {ok:true};}};
+  }});
+  const actor = h.window.__gardenPlayer;
+  const step = () => h.window.__testGardenExit.updatePlayer(.05);
+  Object.assign(actor, {x:1394,y:800});
+  assert.ok(h.controls.tap({x:1408,y:800}, {x:1394,y:800}));
+  assert.equal(storage.getItem(resume.HANDOFF_KEY), null, 'planning the route never issues a receipt');
+  dialogue.active = true;
+  step();
+  assert.deepEqual(navigations, [], 'a dialogue prevents departure even with a pending step');
+  dialogue.active = false;
+  Object.assign(actor, {x:1394,y:800});
+  h.controls.keyDown('ArrowRight');
+  step();
+  step();
+  assert.deepEqual(navigations, ['./hoshisuna-main.html?from=garden']);
+  const receipt = JSON.parse(storage.getItem(resume.HANDOFF_KEY));
+  assert.equal(receipt.phase, 'pending');
+  assert.deepEqual(receipt.edge, {sourceMapId:'star_gate_garden',destinationMapId:'hoshisuna',
+    spawnId:'west_entrance',reason:'garden_to_hoshisuna'});
+  assert.equal(storage.getItem(core.STORAGE_KEY), JSON.stringify(source), 'Garden stays the durable checkpoint');
+});

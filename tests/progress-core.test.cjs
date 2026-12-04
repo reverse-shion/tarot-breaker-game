@@ -49,15 +49,16 @@ const fails = (fn, code) => assert.throws(fn, error =>
 test('v1 registry contains exactly the contracted semantic IDs and immutable metadata', () => {
   assert.equal(VERSION, 1);
   assert.equal(STORAGE_KEY, 'tarot-breaker:progress-v1');
-  assert.deepEqual(Object.keys(Registry.maps), ['alenon', 'star_country_landing', 'star_gate_garden']);
+  assert.deepEqual(Object.keys(Registry.maps), ['alenon', 'star_country_landing', 'star_gate_garden', 'hoshisuna']);
   assert.deepEqual(Object.keys(Registry.events), [
-    'alenon_prologue', 'landing_devil_memory', 'garden_shiopon_meet', 'garden_lumiere_gate', 'garden_star_gate_anomaly', 'garden_star_sand_route_known',
+    'alenon_prologue', 'landing_devil_memory', 'garden_shiopon_meet', 'garden_lumiere_gate', 'garden_star_gate_anomaly', 'garden_star_sand_route_known', 'hoshisuna_caritas_rescued',
   ]);
   assert.deepEqual(Registry.companionStates, ['not_joined', 'joined_with_shion', 'waiting_at_landing']);
   assert.deepEqual(Registry.maps.alenon.spawnIds, ['intro', 'pad_return']);
   assert.deepEqual(Registry.maps.star_country_landing.spawnIds, ['pad_ground', 'garden_entrance']);
   assert.deepEqual(Registry.maps.star_gate_garden.spawnIds, ['south_gate']);
-  assert.equal(Registry.routes.length, 5);
+  assert.deepEqual(Registry.maps.hoshisuna.spawnIds, ['west_entrance']);
+  assert.equal(Registry.routes.length, 6);
   for (const map of Object.values(Registry.maps)) {
     assert.ok(map.spawnIds.includes(map.defaultSpawnId));
     assert.equal('x' in map, false);
@@ -204,8 +205,8 @@ test('all four events complete only at their registered map and spawn; meet join
   assert.equal(h.writes, 6); // Four event commits + two arrival commits.
 });
 
-test('route registry accepts five exact edges; it never creates an event', () => {
-  const histories = [[], alenon, memory, memory, alenon];
+test('route registry accepts six exact edges; it never creates an event', () => {
+  const histories = [[], alenon, memory, memory, alenon, [...all, 'garden_star_gate_anomaly', 'garden_star_sand_route_known']];
   Registry.routes.forEach((edge, i) => {
     const before = JSONOf(histories[i]);
     const result = Registry.validateRoute(edge, histories[i]);
