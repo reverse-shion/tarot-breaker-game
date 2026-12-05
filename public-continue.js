@@ -21,7 +21,7 @@
       (context.mapId === "alenon" && ["intro", "pad_return"].includes(context.spawnId)) ||
       (context.mapId === "star_country_landing" && ["pad_ground", "garden_entrance"].includes(context.spawnId)) ||
       (context.mapId === "star_gate_garden" && ["south_gate", "east_gate"].includes(context.spawnId)) ||
-      (context.mapId === "hoshisuna" && context.spawnId === "west_entrance");
+      (context.mapId === "hoshisuna" && ["west_entrance", "cave_approach"].includes(context.spawnId));
     if (!supported) return Object.freeze({ok:false, status:"preparing"});
     return Object.freeze({ok:true, status:"valid", context, url:"./" + context.entryFile + "?entry=continue"});
   }

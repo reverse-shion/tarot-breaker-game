@@ -1,0 +1,95 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
+const E=require("../hoshisuna-demo-ending.js"),Core=require("../progress.js"),Resume=require("../progress-resume.js"),Title=require("../public-continue.js");
+const Nav=require("../navigation.js"),MapCollision=require("../hoshisuna-caritas-collision.js");
+const base=Nav.createCollision(require("../assets/events/hoshisuna/map/starroad-collision.json"));
+const history=["alenon_prologue","landing_devil_memory","garden_shiopon_meet","garden_lumiere_gate","garden_star_gate_anomaly","garden_star_sand_route_known"];
+const rescue="hoshisuna_caritas_rescued",ending="hoshisuna_demo_ending_reached";
+const state=(rescued=true)=>({version:1,checkpoint:{mapId:"hoshisuna",spawnId:"west_entrance"},completedEvents:rescued?[...history,rescue]:[...history],companion:"joined_with_shion"});
+function memory(initial){
+  const m=new Map(initial?[[Core.STORAGE_KEY,JSON.stringify(initial)]]:[]);
+  return {writes:0,getItem(k){return m.get(k)??null;},setItem(k,v){this.writes++;m.set(k,v);},removeItem(k){m.delete(k);}};
+}
+test("cave threshold and restored actor positions are on the unchanged Starroad map",()=>{
+  const {player,companion}=E.SPAWN;
+  assert(base.isWalkable(player.x,player.y));assert(base.isWalkable(companion.x,companion.y));
+  assert(base.segmentClear(player,companion));assert(Math.hypot(player.x-companion.x,player.y-companion.y)>=44);
+  assert(!MapCollision.inside(player.x,player.y));assert(!MapCollision.inside(companion.x,companion.y));
+  const a={x:1020,y:228},b={x:1020,y:220};
+  assert(base.segmentClear(a,b));assert(E.crossesMouth(a,b));
+  for(const [x,y] of [[a,a],[b,a],[{x:975,y:228},{x:975,y:220}],[{x:1070,y:228},{x:1070,y:220}],[null,b]])assert(!E.crossesMouth(x,y));
+});
+test("ordinary approach fires once; restored cave approach requires actual exit and re-entry",()=>{
+  const a={x:1020,y:228},b={x:1020,y:220};
+  const first=E.createGate({x:108,y:488});
+  assert(first.observe(a,b));assert(!first.observe(a,b));
+  const continued=E.createGate(E.SPAWN.player);
+  for(let i=0;i<10;i++)assert(!continued.observe(E.SPAWN.player,E.SPAWN.player));
+  assert(!continued.observe(a,b));
+  assert(!continued.observe({x:1034,y:307},{x:1037,y:315}));
+  assert(continued.armed);assert(continued.observe(a,b));
+});
+function sequence(){
+  const phases=[],jobs=new Map();let id=0,cues=0,elapsed=0;
+  const seq=E.createSequence({schedule:(fn,ms)=>{jobs.set(++id,{fn,ms});return id;},cancel:key=>jobs.delete(key),render:(p,r)=>phases.push([p,r]),crackCue:()=>cues++});
+  return {seq,phases,jobs,get cues(){return cues;},get elapsed(){return elapsed;},next(){const [k,v]=jobs.entries().next().value;jobs.delete(k);elapsed+=v.ms;v.fn();}};
+}
+test("first view follows exact durations, waits for two taps, cracks once and cannot skip",()=>{
+  const h=sequence();assert(h.seq.start(false));assert(!h.seq.start(false));assert(!h.seq.skip());
+  for(let i=0;i<5;i++){assert(!h.seq.tap());h.next();}
+  assert.equal(h.elapsed,7200);assert.equal(h.seq.phase,"line1");assert.equal(h.jobs.size,0);
+  assert(h.seq.tap());assert.equal(h.seq.phase,"line2");assert(h.seq.tap());assert.equal(h.cues,1);
+  assert(!h.seq.tap());assert(!h.seq.skip());h.next();h.next();h.next();
+  assert.equal(h.elapsed,12500);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
+  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","crack","linger","black","end"]);
+  assert.equal(E.TIME.end,1500);
+});
+test("repeat skip is opt-in, cancels all pending steps and cannot duplicate the cue",()=>{
+  const h=sequence();assert(h.seq.start(true));h.next();assert(h.seq.skip());assert.equal(h.seq.phase,"end");
+  assert.equal(h.jobs.size,0);assert.equal(h.cues,0);assert(!h.seq.tap());assert(!h.seq.skip());
+  const h2=sequence();h2.seq.start(true);for(let i=0;i<5;i++)h2.next();h2.seq.tap();h2.seq.tap();assert(h2.seq.skip());assert.equal(h2.cues,1);assert.equal(h2.jobs.size,0);
+});
+test("ending checkpoint cannot be recorded before rescue, never alters existing history, is repeatable and resets only on New Game",()=>{
+  const storage=memory(state(false)),p=Core.createProgress({storage});p.load();
+  assert.throws(()=>p.recordDemoEnding(),/ending-prerequisite/);assert.equal(storage.writes,0);
+  assert.equal(Core.validateRecord({...state(false),checkpoint:{mapId:"hoshisuna",spawnId:"cave_approach"}}).ok,false);
+  assert(p.completeEvent(rescue,{mapId:"hoshisuna",spawnId:"west_entrance"}).persisted);
+  const first=p.recordDemoEnding();assert(first.persisted);assert.equal(first.repeat,false);
+  const saved=p.load();assert.deepEqual(saved.state.completedEvents,[...history,rescue,ending]);
+  assert.equal(saved.state.companion,"joined_with_shion");assert.equal(saved.state.checkpoint.spawnId,"cave_approach");
+  assert.equal(Title.assess(saved).url,"./hoshisuna-main.html?entry=continue");
+  const writes=storage.writes;assert(p.recordDemoEnding().repeat);assert.equal(storage.writes,writes);
+  p.commitArrival({sourceMapId:"hoshisuna",destinationMapId:"star_gate_garden",spawnId:"east_gate",reason:"hoshisuna_to_garden"});
+  assert.throws(()=>p.recordDemoEnding(),/ending-prerequisite/);
+  p.commitArrival({sourceMapId:"star_gate_garden",destinationMapId:"hoshisuna",spawnId:"west_entrance",reason:"garden_to_hoshisuna"});
+  assert(p.recordDemoEnding().repeat);assert.equal(p.getCheckpoint().spawnId,"cave_approach");
+  assert.deepEqual(p.load().state.completedEvents,[...history,rescue,ending]);p.resetGame("new");assert.deepEqual(p.load().state.completedEvents,[]);
+});
+test("public receiver resumes at cave, saves only settled rescued play and keeps west return authority",()=>{
+  const localStorage=memory(state()),sessionStorage=memory(),location={search:"?entry=continue",replace(target){this.redirect=target;}};
+  const h=vm.createContext({localStorage,sessionStorage,location,URLSearchParams,Date,console});
+  const run=s=>vm.runInContext(s,h);
+  run("window=globalThis; TarotRuntimeEntry={requireInternal:()=>({ok:true})};");
+  for(const f of ["route-registry.js","progress.js","starroad-return-route.js","hoshisuna-public-entry.js"])run(fs.readFileSync(f,"utf8"));
+  assert.equal(run("TarotHoshisunaEntry.recordEnding().ok"),false);
+  run("TarotHoshisunaEntry.prepare();TarotHoshisunaEntry.settle(Object.fromEntries(TarotProgressCore.arrivalHandoff.READINESS_KEYS.map(k=>[k,true])))");
+  assert.equal(run("TarotHoshisunaEntry.recordEnding().ok"),true);
+  assert.equal(run("TarotHoshisunaEntry.recordEnding().repeat"),true);
+  const again=vm.createContext({localStorage,sessionStorage,location,URLSearchParams,Date,console});
+  vm.runInContext("window=globalThis; TarotRuntimeEntry={requireInternal:()=>({ok:true})};",again);
+  for(const f of ["route-registry.js","progress.js","starroad-return-route.js","hoshisuna-public-entry.js"])vm.runInContext(fs.readFileSync(f,"utf8"),again);
+  assert.equal(vm.runInContext("TarotHoshisunaEntry.prepare();TarotHoshisunaEntry.spawnId",again),"cave_approach");
+  assert.equal(vm.runInContext("TarotHoshisunaEntry.rescued",again),true);
+});
+test("actual Chariot and card back are WebP and the runtime is scoped to rescued public movement",()=>{
+  for(const f of ["assets/tarot/major/07-the-chariot.webp","assets/tarot/backs/tarot-card-back.webp"]){
+    const b=fs.readFileSync(f);assert.equal(b.subarray(0,4).toString(),"RIFF");assert.equal(b.subarray(8,12).toString(),"WEBP");
+  }
+  const game=fs.readFileSync("hoshisuna-main-game.js","utf8"),ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8"),html=fs.readFileSync("hoshisuna-main.html","utf8");
+  assert.match(game,/demoEndingGate && next\.moving[\s\S]*caritas-departed[\s\S]*!sceneLockOwner[\s\S]*demoEndingGate\.observe\(from,next\)/);
+  assert.match(game,/controls\.suspend\(\);[\s\S]*clearInput\("demo-ending"\)/);
+  assert.match(game,/if \(leavingMap \|\| demoEndingActive\) return/);
+  assert.match(ui,/target="_blank" rel="noopener noreferrer"/);assert.match(ui,/location\.replace\("\.\/index\.html"\)/);
+  assert.match(html,/hoshisuna-demo-ending\.js/);
+  assert.doesNotMatch(ui,/TarotAudio|TarotHoshisunaFieldAudio|\.pause\(\)/);
+});
