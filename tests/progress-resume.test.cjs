@@ -83,6 +83,9 @@ for (const route of Registry.routes.slice(1)) test(`durable arrival and replay: 
     }
     state = record(route.sourceMapId, sourceSpawn,
       [...joined, 'garden_star_gate_anomaly', 'garden_star_sand_route_known'], 'joined_with_shion');
+  } else if (route.reason === 'hoshisuna_to_garden') {
+    state = record(route.sourceMapId, sourceSpawn, [...history,'garden_shiopon_meet','garden_lumiere_gate',
+      'garden_star_gate_anomaly','garden_star_sand_route_known','hoshisuna_caritas_rescued'], 'joined_with_shion');
   }
   const h = harness(route, state);
   const issued = h.issue(); assert.equal(issued.ok, true); assert(Object.isFrozen(issued.receipt.sourceState.checkpoint));

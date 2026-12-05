@@ -8,8 +8,8 @@
   const from = params.get("from");
   const landingTransit = from === "landing" && /^landing-resume-(arrival|memory-complete|waiting)$/.test(id);
   const gardenResume = !params.has("from") && /^garden-resume-(before-shiopon|after-shiopon|after-lumiere)$/.test(id);
-  const publicGardenResume = params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
-    !params.has("from") && !params.has("dev");
+  const publicGardenResume = (params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
+    !params.has("from") && !params.has("dev")) || location.search === "?from=hoshisuna";
   if (!landingTransit && !gardenResume && !publicGardenResume) return;
   if (landingTransit || gardenResume)
     document.write('<script src="./dev-checkpoints.js?v=phase-2a-5c-1"><\/script>');

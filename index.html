@@ -58,7 +58,8 @@
         var gardenResume = !params.has("from") && /^garden-resume-(before-shiopon|after-shiopon|after-lumiere)$/.test(params.get("dev") || "");
         var publicGardenResume = params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
           !params.has("from") && !params.has("dev");
-        if ((fromLanding && !params.has("dev")) || publicGardenResume) {
+        var fromStarroad = location.search === "?from=hoshisuna";
+        if ((fromLanding && !params.has("dev")) || publicGardenResume || fromStarroad) {
           var admitted = window.TarotRuntimeEntry?.requireInternal({title:"./index.html"});
           if (!admitted?.ok) {
             window.__tarotRuntimeEntryRejected = true;
@@ -66,7 +67,7 @@
             return;
           }
         }
-        fromLanding = fromLanding || gardenResume || publicGardenResume;
+        fromLanding = fromLanding || gardenResume || publicGardenResume || fromStarroad;
         document.body.dataset.enteringFromLanding = fromLanding ? "true" : "false";
         if (fromLanding) {
           // A stalled asset or failed deferred script must reach the existing

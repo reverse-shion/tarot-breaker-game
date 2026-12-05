@@ -17,7 +17,7 @@
     }),
     star_gate_garden: Object.freeze({
       mapId: "star_gate_garden", entryFile: "index.html", debugName: "星門庭園",
-      spawnIds: Object.freeze(["south_gate"]), defaultSpawnId: "south_gate",
+      spawnIds: Object.freeze(["south_gate", "east_gate"]), defaultSpawnId: "south_gate",
     }),
     hoshisuna: Object.freeze({
       mapId: "hoshisuna", entryFile: "hoshisuna-main.html", debugName: "星砂の道",
@@ -69,6 +69,7 @@
     Object.freeze({ sourceMapId: "star_gate_garden", destinationMapId: "star_country_landing", spawnId: "garden_entrance", reason: "garden_to_landing", requires: Object.freeze(["alenon_prologue", "landing_devil_memory"]) }),
     Object.freeze({ sourceMapId: "star_country_landing", destinationMapId: "alenon", spawnId: "pad_return", reason: "pad_to_alenon", requires: Object.freeze(["alenon_prologue"]) }),
     Object.freeze({ sourceMapId: "star_gate_garden", destinationMapId: "hoshisuna", spawnId: "west_entrance", reason: "garden_to_hoshisuna", requires: Object.freeze(["garden_lumiere_gate", "garden_star_gate_anomaly", "garden_star_sand_route_known"]) }),
+    Object.freeze({ sourceMapId: "hoshisuna", destinationMapId: "star_gate_garden", spawnId: "east_gate", reason: "hoshisuna_to_garden", requires: Object.freeze(["garden_lumiere_gate", "garden_star_gate_anomaly", "garden_star_sand_route_known"]) }),
   ]);
 
   const companionTransitions = Object.freeze([

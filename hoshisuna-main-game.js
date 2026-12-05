@@ -881,6 +881,27 @@
     player.x = next.x * scale.x;
     player.y = next.y * scale.y;
 
+    // Only actual westbound player movement in the public Starroad can return.
+    if (window.TarotHoshisunaEntry?.publicMode && next.moving &&
+        window.TarotStarroadReturn?.crossesWestExit(from,next)) {
+      let departed = false;
+      if (!sceneLockOwner && !outsideInteraction && !controls.state.suspended &&
+          !caritasInvocation.locked && shiopon.following && !shiopon.hidden &&
+          document.body.classList.contains("scene-ready")) {
+        controls.cancel("starroad-return");
+        leavingMap = true;
+        try { departed = window.TarotHoshisunaEntry.departToGarden(); }
+        catch(error) { console.warn("[Starroad] return unavailable",error); }
+      }
+      if (!departed) {
+        leavingMap = false;
+        controls.cancel("starroad-return-unavailable");
+        player.x = from.x * scale.x;
+        player.y = from.y * scale.y;
+      }
+      return;
+    }
+
     if (next.y < gardenExitRef.y - 8) gardenExitArmed = true;
 
     // South edge of Star Gate Garden returns to the PAD landing map.
@@ -3906,6 +3927,9 @@
   );
   window.addEventListener("keyup", (event) => { releaseKeys.delete(event.key); controls?.keyUp(event.key); });
   window.addEventListener("blur", () => clearInput("blur"));
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && leavingMap && window.TarotHoshisunaEntry?.publicMode) location.replace("./index.html");
+  });
   window.addEventListener("pagehide", () => clearInput("pagehide"));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearInput("hidden");

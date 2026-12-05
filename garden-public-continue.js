@@ -15,17 +15,38 @@
   const JOURNEY_KEY="tarot-breaker:map-journey-v1";
   const copy=value=>JSON.parse(JSON.stringify(value));
 
-  function receive({search,storage,diagnostic}={}){
-    if(!publicContinue?.validateEntry?.(search||""))
-      return Object.freeze({ok:false,reason:"invalid-public-entry"});
+  const fail=reason=>Object.freeze({ok:false,reason});
+  const returnEntry=search=>search==="?from=hoshisuna";
+  const returnInput=token=>({token,destinationMapId:MAP_ID,spawnId:"east_gate"});
+  function returnStore(sessionStorage,now,createToken){
+    return core.arrivalHandoff.createHandoffStore({storage:sessionStorage,now,createToken});
+  }
+  function receive({search,storage,sessionStorage,diagnostic,now=Date.now,createToken=()=>crypto.randomUUID()}={}){
+    const returning=returnEntry(search);
+    if(!returning&&!publicContinue?.validateEntry?.(search||""))
+      return fail("invalid-public-entry");
     const progress=core.createProgress({storage,diagnostic});
-    const resolved=resume.resolveContinue(progress.load());
+    const loaded=progress.load();
+    let resolved=resume.resolveContinue(loaded), returnToken=null;
+    if(returning){
+      try{
+        if(loaded.status!=="valid") return fail("save-not-valid");
+        const receipt=JSON.parse(sessionStorage.getItem(core.arrivalHandoff.HANDOFF_KEY));
+        if(receipt?.edge?.reason!=="hoshisuna_to_garden" || receipt.edge.sourceMapId!=="hoshisuna")
+          return fail("missing-return-receipt");
+        const claim=returnStore(sessionStorage,now,createToken).claim({...returnInput(receipt.token),state:loaded.state});
+        if(!claim.ok) return claim;
+        returnToken=claim.receipt.token;
+        const destination={...claim.receipt.sourceState,checkpoint:{mapId:MAP_ID,spawnId:"east_gate"}};
+        resolved=resume.resolveContinue({status:"valid",state:destination});
+      }catch(_){return fail("return-receipt-unavailable");}
+    }
     if(!resolved.ok) return resolved;
-    if(resolved.context.mapId!==MAP_ID||resolved.context.spawnId!==SPAWN_ID)
+    if(resolved.context.mapId!==MAP_ID||![SPAWN_ID,"east_gate"].includes(resolved.context.spawnId))
       return Object.freeze({ok:false,reason:"not-garden"});
     const projected=gardenResume.projectResolved(resolved);
     if(!projected.ok) return projected;
-    return Object.freeze({...projected,progress,definition:Object.freeze({id:"public-continue-garden"})});
+    return Object.freeze({...projected,progress,returnToken,definition:Object.freeze({id:"public-continue-garden"})});
   }
 
   function sameContext(a,b){
@@ -37,9 +58,18 @@
     if(!session?.ok) return Object.freeze({ok:false,reason:"missing-public-session"});
     const fresh=receive(options);
     if(!fresh.ok) return fresh;
-    if(!sameContext(session.context,fresh.context))
+    if(!sameContext(session.context,fresh.context)||session.returnToken!==fresh.returnToken)
       return Object.freeze({ok:false,reason:"stale-save"});
     return fresh;
+  }
+
+  // Durable source survives failed asset/geometry/restoration checks.
+  function settleReturn(session,{sessionStorage,readiness,now=Date.now,createToken=()=>crypto.randomUUID()}={}){
+    if(!session?.ok||!session.returnToken) return fail("missing-return-session");
+    try{
+      if(session.progress.load().status!=="valid") return fail("save-not-valid");
+      return returnStore(sessionStorage,now,createToken).commit({...returnInput(session.returnToken),progress:session.progress,readiness});
+    }catch(_){return fail("return-settlement-unavailable");}
   }
 
   function projectJourney(session,{journey,storage}={}){
@@ -61,5 +91,5 @@
     }catch(_){return Object.freeze({ok:false,reason:"journey-write-unavailable"});}
   }
 
-  return Object.freeze({MAP_ID,SPAWN_ID,receive,revalidate,projectJourney,sameContext});
+  return Object.freeze({MAP_ID,SPAWN_ID,receive,revalidate,settleReturn,projectJourney,sameContext});
 });

@@ -56,6 +56,13 @@
     if (!settled || !atEntrance(current)) return false;
     return progress.completeEvent(rescue,checkpoint).persisted;
   }
-  root.TarotHoshisunaEntry = Object.freeze({publicMode:true, prepare, settle, saveRescue,
+  function departToGarden(){
+    if(!settled) return false;
+    const current=read();
+    if(!atEntrance(current)) return false;
+    const issued=root.TarotStarroadReturn.issueReturn(handoff,root.sessionStorage,current,()=>crypto.randomUUID());
+    return issued.ok && root.TarotRuntimeEntry.navigate("./index.html?from=hoshisuna").ok;
+  }
+  root.TarotHoshisunaEntry = Object.freeze({publicMode:true, prepare, settle, saveRescue, departToGarden,
     get rescued(){return initial?.completedEvents.includes(rescue) === true;}});
 })(window);
