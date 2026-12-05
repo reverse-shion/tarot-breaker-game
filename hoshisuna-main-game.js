@@ -79,6 +79,11 @@
   const hoshisunaIsolated = location.pathname.endsWith("/hoshisuna-main.html") && (window.TarotHoshisunaEntry?.publicMode || params.get("dev") === "hoshisuna");
   const transformationReplay = hoshisunaIsolated && !window.TarotHoshisunaEntry?.publicMode &&
     params.getAll("preview").length === 1 && ["manifestation", "encounter"].includes(params.get("preview"));
+  const demoEndingPreview = hoshisunaIsolated && !window.TarotHoshisunaEntry?.publicMode &&
+    window.TarotDevCheckpoints?.resolve(location.search)?.id === "hoshisuna-encounter-ending";
+  const previewEndingRecord = demoEndingPreview ? window.TarotHoshisunaDemoEnding.createPreviewRecorder(
+    ()=>window.CaritasEncounterDebug?.getState?.().done === true
+  ) : null;
   const stage3Dev = ["star-gate-full", "star-gate-from-lumiere"].includes(params.get("dev")) && window.__TAROT_DEV_STAGE3__ === true;
   const stage3Runtime = stage3Dev || window.__TAROT_PUBLIC_STAR_GATE__ === true;
   const enteringFromLanding = params.get("from") === "landing";
@@ -890,7 +895,7 @@
         !window.TarotDialogue?.getState?.().active && shiopon.following && !shiopon.hidden &&
         demoEndingGate.observe(from,next)) {
       const started = window.TarotHoshisunaDemoEnding?.start({
-        record:()=>window.TarotHoshisunaEntry.recordEnding(),
+        record:()=>demoEndingPreview ? previewEndingRecord() : window.TarotHoshisunaEntry.recordEnding(),
         lock:()=>{
           demoEndingActive = true;
           sceneLockOwner = "hoshisuna-demo-ending";
@@ -3067,7 +3072,7 @@
       shiopon.y = startBehind.y * scale.y;
       shiopon.dir = player.dir;
       startShioponFollow();
-      if (window.TarotHoshisunaEntry?.publicMode) demoEndingGate = window.TarotHoshisunaDemoEnding.createGate(spawnRef);
+      if (window.TarotHoshisunaEntry?.publicMode || demoEndingPreview) demoEndingGate = window.TarotHoshisunaDemoEnding.createGate(spawnRef);
     }
     if (!hoshisunaIsolated && window.TarotDialogue?.getState().joined) {
       startShioponFollow();

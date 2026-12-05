@@ -4,7 +4,7 @@
   if(typeof module==="object"&&module.exports) module.exports=api;
   else {
     root.TarotHoshisunaDemoEnding=api;
-    if(root.TarotHoshisunaEntry?.publicMode) api.preload();
+    if(root.TarotHoshisunaEntry?.publicMode||root.TarotDevCheckpoints?.resolve(root.location.search)?.id==="hoshisuna-encounter-ending") api.preload();
   }
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
   "use strict";
@@ -28,6 +28,17 @@
       if(!armed||!crossesMouth(from,to))return false;
       armed=false;return true;
     },get armed(){return armed;}});
+  }
+
+  // Encounter preview has no authority to touch production Progress.
+  // Only actual rescue completion may create the page-local ending receipt.
+  function createPreviewRecorder(isRescued){
+    let reached=false;
+    return ()=>{
+      if(isRescued()!==true)return {ok:false};
+      const repeat=reached;reached=true;
+      return {ok:true,repeat};
+    };
   }
 
   // Explicit state machine: only dialogue taps advance, repeat-only skip cancels timers.
@@ -129,5 +140,5 @@
     sequence.start(saved.repeat);
     return true;
   }
-  return Object.freeze({TIME,SPAWN,MOUTH,ZONE,SITE,crossesMouth,createGate,createSequence,preload,start});
+  return Object.freeze({TIME,SPAWN,MOUTH,ZONE,SITE,crossesMouth,createGate,createPreviewRecorder,createSequence,preload,start});
 });

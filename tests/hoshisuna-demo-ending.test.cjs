@@ -114,3 +114,31 @@ test("wheel crack uses a branched, high-contrast screen-width overlay, without r
   assert.match(css,/\.hde-crack-shadow\{[^}]*stroke-width:4px/);
   assert.match(ui,/07-the-chariot\.webp/);
 });
+
+
+test("registered tactical encounter preview allows only real rescue to record a page-memory ending",()=>{
+  const checkpoints=require("../dev-checkpoints.js");
+  const query="?dev=hoshisuna&battle=tactical&preview=encounter&camera=a02";
+  const cp=checkpoints.resolve(query);
+  assert.equal(cp.id,"hoshisuna-encounter-ending");assert.equal(cp.segment,"cave-demo-ending");
+  assert.equal(cp.temporaryState.caritasRescued,false);
+  for(const path of cp.requiredRuntime)assert(fs.existsSync(path),path);
+  for(const q of ["","?from=garden","?entry=continue","?dev=hoshisuna","?dev=hoshisuna-encounter-ending","?dev=hoshisuna&battle=tactical&preview=manifestation",query+"&entry=continue",query+"&from=garden",query+"&editor=actors",query+"&preview=encounter",query+"&dev=hoshisuna"])
+    assert.equal(checkpoints.resolve(q),null,q);
+  let rescued=false;
+  const record=E.createPreviewRecorder(()=>rescued);
+  assert.deepEqual(record(),{ok:false});
+  rescued=true;assert.deepEqual(record(),{ok:true,repeat:false});assert.deepEqual(record(),{ok:true,repeat:true});
+  const fresh=E.createPreviewRecorder(()=>true);assert.deepEqual(fresh(),{ok:true,repeat:false});
+});
+test("encounter preview and public entry share the actual cave gate, overlay and lock but not save authority",()=>{
+  const game=fs.readFileSync("hoshisuna-main-game.js","utf8"),ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8"),html=fs.readFileSync("hoshisuna-main.html","utf8"),battle=fs.readFileSync("caritas-battle-event.js","utf8");
+  assert.match(game,/const demoEndingPreview = hoshisunaIsolated && !window\.TarotHoshisunaEntry\?\.publicMode/);
+  assert.match(game,/createPreviewRecorder\(\s*\(\)=>window\.CaritasEncounterDebug\?\.getState\?\.\(\)\.done === true/);
+  assert.match(game,/record:\(\)=>demoEndingPreview \? previewEndingRecord\(\) : window\.TarotHoshisunaEntry\.recordEnding\(\)/);
+  assert.match(game,/publicMode \|\| demoEndingPreview\) demoEndingGate = window\.TarotHoshisunaDemoEnding\.createGate\(spawnRef\)/);
+  assert.match(battle,/done=true;story="complete";[\s\S]*classList\.add\("caritas-departed"\)/);
+  assert.match(html,/if\(new URLSearchParams\(location.search\).get\("dev"\)==="hoshisuna"\)[\s\S]*document.write\('<script src="\.\/dev-checkpoints\.js/);
+  assert.match(ui,/hoshisuna-encounter-ending"\) api\.preload\(\)/);
+  assert.doesNotMatch(ui,/localStorage|sessionStorage|TarotProgressCore/);
+});
