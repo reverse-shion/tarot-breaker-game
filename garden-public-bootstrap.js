@@ -3,12 +3,13 @@
   "use strict";
   if (window.__tarotRuntimeEntryRejected === true) return;
   const params = new URLSearchParams(location.search);
-  if (params.getAll("entry").length !== 1 || params.get("entry") !== "continue" ||
-      params.has("from") || params.has("dev")) return;
+  if (location.search !== "?from=hoshisuna" && (params.getAll("entry").length !== 1 || params.get("entry") !== "continue" ||
+      params.has("from") || params.has("dev"))) return;
   try {
     const session = window.TarotGardenPublicContinue?.receive({
       search: location.search,
       storage: window.localStorage,
+      sessionStorage: window.sessionStorage,
     });
     if (!session?.ok) {
       window.TarotGardenContinueTransit = Object.freeze({ok:false, reason:session?.reason || "garden-public-receive-failed"});

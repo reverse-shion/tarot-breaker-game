@@ -15,8 +15,8 @@
     /^landing-resume-(arrival|memory-complete|waiting)$/.test(params.get("dev") || "");
   const gardenResumeDev = !params.has("from") &&
     /^garden-resume-(before-shiopon|after-shiopon|after-lumiere)$/.test(params.get("dev") || "");
-  const gardenResumePublic = params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
-    !params.has("from") && !params.has("dev");
+  const gardenResumePublic = (params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
+    !params.has("from") && !params.has("dev")) || root.location.search === "?from=hoshisuna";
 
   let progress;
   if (gardenResumePublic) {

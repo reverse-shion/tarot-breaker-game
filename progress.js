@@ -66,7 +66,8 @@
       return { ok: false, reason: "checkpoint-prerequisite" };
     if (mapId === "star_gate_garden" && !completedEvents.includes("landing_devil_memory"))
       return { ok: false, reason: "checkpoint-prerequisite" };
-    if (mapId === "hoshisuna" && (value.companion !== "joined_with_shion" ||
+    if ((mapId === "hoshisuna" || (mapId === "star_gate_garden" && value.checkpoint.spawnId === "east_gate")) &&
+        (value.companion !== "joined_with_shion" ||
         !["garden_star_gate_anomaly","garden_star_sand_route_known"].every(id => completedEvents.includes(id))))
       return { ok: false, reason: "checkpoint-prerequisite" };
     // Return-only spawns cannot be obtained before their incoming route unlocks.

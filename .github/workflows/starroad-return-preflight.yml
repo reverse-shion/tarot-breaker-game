@@ -1,0 +1,25 @@
+name: Starroad return preflight
+on:
+  pull_request:
+    branches:
+      - release/caritas-first-experience-20261203
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Required event preflight
+        run: |
+          git fetch origin main
+          git rev-parse HEAD
+          git rev-parse origin/main
+          node scripts/event-preflight.cjs --target hoshisuna-caritas
+          node scripts/event-preflight.cjs --target garden-east-passage

@@ -79,8 +79,9 @@
   const enteringFromLanding = params.get("from") === "landing";
   const gardenResumeDev = stage3Dev || (params.get("from") === null &&
     /^garden-resume-(before-shiopon|after-shiopon|after-lumiere)$/.test(params.get("dev") || ""));
-  const gardenResumePublic = params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
-    !params.has("from") && !params.has("dev");
+  const returningFromStarroad = location.search === "?from=hoshisuna";
+  const gardenResumePublic = (params.getAll("entry").length === 1 && params.get("entry") === "continue" &&
+    !params.has("from") && !params.has("dev")) || returningFromStarroad;
   const enteringGardenRuntime = enteringFromLanding || gardenResumeDev || gardenResumePublic;
   const landingResumeDevId = enteringFromLanding && /^landing-resume-(arrival|memory-complete|waiting)$/.test(params.get("dev") || "")
     ? params.get("dev")
@@ -797,7 +798,7 @@
   }
 
   function updatePlayer(dt) {
-    if (leavingMap) return;
+    if (leavingMap || (returningFromStarroad && !document.body.classList.contains("scene-ready"))) return;
     if (updateStageActor("shion", dt)) return;
     const from = playerRef();
     const next = controls.step(from, dt, SPEED);
@@ -1957,7 +1958,13 @@
     reset();
     if (window.TarotDialogue?.getState().joined) {
       startShioponFollow();
-      if (enteringGardenRuntime) placeShioponBesidePlayer();
+      if (gardenResumePublic && window.TarotGardenContinueTransit?.context?.spawnId === "east_gate") {
+        const east = window.TarotGardenResume.EAST_SPAWN;
+        player.dir = east.direction;
+        shiopon.x = east.companion.x * scale.x;
+        shiopon.y = east.companion.y * scale.y;
+        shiopon.dir = east.direction;
+      } else if (enteringGardenRuntime) placeShioponBesidePlayer();
     }
     if (window.__TAROT_PUBLIC_STAR_GATE__ === true) window.TarotStarGatePublic?.restoreCompleted?.();
     last = performance.now();
@@ -2656,6 +2663,15 @@
       if (stage3Dev) {
         spawnRef = {...window.TarotStage3DevFixture.context.spawn};
         gardenExitRef = {...spawnRef};
+      } else if (gardenResumePublic && window.TarotGardenContinueTransit?.context?.spawnId === "east_gate") {
+        const session = window.TarotGardenContinueTransit;
+        const east = window.TarotGardenResume.EAST_SPAWN;
+        if (!session.ok || session.context.mapId !== "star_gate_garden" ||
+            session.spawn.x !== east.player.x || session.spawn.y !== east.player.y ||
+            !collision.isWalkable(east.player.x, east.player.y) || !collision.isWalkable(east.companion.x, east.companion.y) ||
+            !collision.segmentClear(east.player, east.companion)) throw new Error("garden-east-spawn-invalid");
+        spawnRef = {...east.player};
+        gardenExitRef = {...southExitRef};
       } else if (gardenResumeDev || gardenResumePublic) {
         const session = gardenResumePublic ? window.TarotGardenContinueTransit : window.TarotGardenDevTransit;
         if (!session?.ok || session.context?.mapId !== "star_gate_garden" ||
@@ -2744,6 +2760,7 @@
         const fresh = window.TarotGardenPublicContinue?.revalidate(window.TarotGardenContinueTransit, {
           search: location.search,
           storage: window.localStorage,
+          sessionStorage: window.sessionStorage,
         });
         if (!fresh?.ok) throw new Error(fresh?.reason || "garden-public-revalidate-failed");
         const projected = window.TarotGardenPublicContinue.projectJourney(fresh, {
@@ -2782,6 +2799,21 @@
         document.body.classList.add("scene-rendered");
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (document.body.classList.contains("scene-load-error")) return;
+        if (returningFromStarroad) {
+          const east = window.TarotGardenResume.EAST_SPAWN;
+          const arrived = window.TarotGardenPublicContinue.settleReturn(window.TarotGardenContinueTransit, {
+            sessionStorage: window.sessionStorage,
+            readiness: {
+              assetsReady: ready && map.complete && map.naturalWidth > 0,
+              collisionReady: !!collision,
+              spawnResolved: refDistance(playerRef(),east.player) < 0.01,
+              historyRestored: window.TarotStarGatePublic?.getState()?.restored === true && window.TarotDialogue?.getState()?.lumiereDone === true,
+              companionPlaced: shiopon.following && !shiopon.hidden && isWalkableRef(shioponRef().x,shioponRef().y),
+              arrivalSettled: running && document.body.classList.contains("scene-rendered"),
+            },
+          });
+          if (!arrived.ok) throw new Error(arrived.reason || "garden-return-save-failed");
+        }
         clearTimeout(window.gardenArrivalTimeout);
       }
       document.body.classList.remove("scene-booting", "scene-load-error", "scene-rendered");

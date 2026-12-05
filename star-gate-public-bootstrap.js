@@ -5,7 +5,7 @@
  if(window.__tarotRuntimeEntryRejected===true||window.__TAROT_DEV_STAGE3__===true||window.__TAROT_STAGE3_ENTRY_REJECTED__===true||
     ['dev','landingDev','skipPrologue','edit','objects','collision','legacyCollision','spawn','map','resume','mapEditor','collisionEditor','depthEditor','padEdit','titleEditor','titlePreview','gateDebug','fountainEditor','waterfallEditor','titleEditor'].some(key=>q.has(key)))return;
  const arrival=q.getAll('from').length===1&&q.get('from')==='landing'&&!q.has('entry');
- const resume=q.getAll('entry').length===1&&q.get('entry')==='continue'&&!q.has('from')&&window.TarotGardenContinueTransit?.ok===true;
+ const resume=((q.getAll('entry').length===1&&q.get('entry')==='continue'&&!q.has('from'))||location.search==="?from=hoshisuna")&&window.TarotGardenContinueTransit?.ok===true;
  if(!arrival&&!resume)return;
  window.__TAROT_PUBLIC_STAR_GATE__=true;
  const shell=document.getElementById('game-shell');
