@@ -93,3 +93,24 @@ test("actual Chariot and card back are WebP and the runtime is scoped to rescued
   assert.match(html,/hoshisuna-demo-ending\.js/);
   assert.doesNotMatch(ui,/TarotAudio|TarotHoshisunaFieldAudio|\.pause\(\)/);
 });
+
+test("ending uses the canonical main shared dialogue controller and the Lumiere Gate site",()=>{
+  const ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8"),css=fs.readFileSync("hoshisuna-demo-ending.css","utf8"),html=fs.readFileSync("hoshisuna-main.html","utf8");
+  assert.equal(E.SITE,"https://reverse-shion.github.io/lumiere-gate.html");
+  assert.match(html,/shared-dialogue\.js/);assert.match(html,/shared-dialogue\.css/);
+  assert.match(ui,/window\.TarotDialogueUI\.create\(\{mount:el/);
+  assert.match(ui,/dialogue\.show\(\{speaker:"シオン",actor:"shion"/);
+  assert.match(ui,/dialogue\.setAdvanceHandler\(\(\)=>sequence\.tap\(\)\)/);
+  assert.match(ui,/else \{dialogue\.hide\(\);\}/);
+  assert.doesNotMatch(css,/\.hde-(?:dialogue|speaker|line|next)\s*\{/);
+  assert.doesNotMatch(ui,/class="hde-dialogue"/);
+});
+test("wheel crack uses a branched, high-contrast screen-width overlay, without replacing the card",()=>{
+  const ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8"),css=fs.readFileSync("hoshisuna-demo-ending.css","utf8");
+  assert.match(ui,/M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910/);
+  assert.match(ui,/hde-crack-branch" d="M571 950 L592 944 L598 927/);
+  assert.match(css,/scale\(1\.22\)/);
+  assert.match(css,/\.hde-crack-core\{[^}]*vector-effect:non-scaling-stroke;stroke-width:1\.8px/);
+  assert.match(css,/\.hde-crack-shadow\{[^}]*stroke-width:4px/);
+  assert.match(ui,/07-the-chariot\.webp/);
+});

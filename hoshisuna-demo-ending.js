@@ -56,7 +56,7 @@
 
   const FRONT="./assets/tarot/major/07-the-chariot.webp";
   const BACK="./assets/tarot/backs/tarot-card-back.webp";
-  const SITE="https://reverse-shion.github.io/";
+  const SITE="https://reverse-shion.github.io/lumiere-gate.html";
   let loading=null,imagesReady=false,active=false;
   function preload(){
     if(loading)return loading;
@@ -89,6 +89,7 @@
 
   function start({record,lock}={}){
     if(active)return false;
+    if(!window.TarotDialogueUI?.create){console.warn("[Demo ending] shared dialogue unavailable");return false;}
     if(!imagesReady){preload();return false;}
     let saved;
     try{saved=record();}catch(error){console.warn("[Demo ending] save unavailable",error);return false;}
@@ -98,27 +99,28 @@
     el.innerHTML='<div class="hde-veil" aria-hidden="true"></div><div class="hde-stars" aria-hidden="true"></div>'+
       '<div class="hde-card" aria-hidden="true"><div class="hde-rotor">'+
       '<img class="hde-back" alt="" src="'+BACK+'"><div class="hde-front"><img alt="" src="'+FRONT+'">'+
-      '<svg class="hde-crack" viewBox="0 0 1024 1536" preserveAspectRatio="none"><path pathLength="1" class="hde-crack-shadow" d="M595 1003 L583 994 L587 985 L571 977 L574 965 L557 956"/><path pathLength="1" class="hde-crack-light" d="M595 1003 L583 994 L587 985 L571 977 L574 965 L557 956"/><path pathLength="1" class="hde-crack-core" d="M595 1003 L583 994 L587 985 L571 977 L574 965 L557 956"/></svg>'+
+      '<svg class="hde-crack" viewBox="0 0 1024 1536" preserveAspectRatio="none"><path pathLength="1" class="hde-crack-shadow" d="M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910"/><path pathLength="1" class="hde-crack-shadow hde-crack-branch" d="M571 950 L592 944 L598 927"/><path pathLength="1" class="hde-crack-light" d="M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910"/><path pathLength="1" class="hde-crack-light hde-crack-branch" d="M571 950 L592 944 L598 927"/><path pathLength="1" class="hde-crack-core" d="M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910"/><path pathLength="1" class="hde-crack-core hde-crack-branch" d="M571 950 L592 944 L598 927"/></svg>'+
       '</div></div><span class="hde-arcana">VII ・ 戦車</span></div>'+
-      '<button type="button" class="hde-dialogue" hidden><span class="hde-speaker">シオン</span><span class="hde-line"></span><span class="hde-next" aria-hidden="true">◆</span></button>'+
+
       '<button type="button" class="hde-skip" hidden>演出をスキップ</button>'+
       '<div class="hde-final" hidden><div class="hde-sigil" aria-hidden="true">✧</div><div class="hde-logo">TAROT BREAKER</div>'+
       '<div class="hde-rule" aria-hidden="true"></div><h1>この先の物語は、<br>まだ開かれていない。</h1><p>体験版はここまで</p>'+
       '<button class="hde-title" type="button">タイトルへ</button><a class="hde-site" href="'+SITE+'" target="_blank" rel="noopener noreferrer">公式サイトへ</a></div>';
     document.body.append(el);
     for(const [key,value] of Object.entries(TIME))el.style.setProperty("--hde-"+key,value+"ms");
-    const dialogue=el.querySelector(".hde-dialogue"),line=el.querySelector(".hde-line"),skip=el.querySelector(".hde-skip"),final=el.querySelector(".hde-final"),title=el.querySelector(".hde-title");
+    const dialogue=window.TarotDialogueUI.create({mount:el,ids:{layer:"hde-shared-dialogue",advance:"hde-dialogue-advance",speaker:"hde-dialogue-speaker",text:"hde-dialogue-text"}});
+    const skip=el.querySelector(".hde-skip"),final=el.querySelector(".hde-final"),title=el.querySelector(".hde-title");
     const sequence=createSequence({schedule:(fn,ms)=>setTimeout(fn,ms),cancel:id=>clearTimeout(id),crackCue:playCrack,
       render(phase,repeat){
         el.dataset.phase=phase;
         const speaking=phase==="line1"||phase==="line2";
-        dialogue.hidden=!speaking;
-        if(speaking){line.textContent=phase==="line1"?"オレはこのまま進む。":"少しだけ不安はあるが、きっと大丈夫";dialogue.focus({preventScroll:true});}
+        if(speaking){dialogue.show({speaker:"シオン",actor:"shion",text:phase==="line1"?"オレはこのまま進む。":"少しだけ不安はあるが、きっと大丈夫"});}
+        else {dialogue.hide();}
         skip.hidden=!repeat||phase==="end";
         final.hidden=phase!=="end";
         if(phase==="end"){title.focus({preventScroll:true});}
       }});
-    dialogue.addEventListener("click",()=>sequence.tap());
+    dialogue.setAdvanceHandler(()=>sequence.tap());
     skip.addEventListener("click",()=>sequence.skip());
     title.addEventListener("click",()=>location.replace("./index.html"),{once:true});
     // The site link opens only on explicit activation, in another browsing context.
