@@ -8,7 +8,7 @@
   }
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
   "use strict";
-  const TIME=Object.freeze({stop:500,dark:2000,back:1500,flip:1200,hold:2000,crack:800,linger:2500,black:2000,end:1500});
+  const TIME=Object.freeze({stop:500,dark:2000,back:1500,flip:1200,hold:2000,zoom:600,crack:800,linger:2500,black:2000,end:1500});
   const SPAWN=Object.freeze({player:Object.freeze({x:1025,y:294}),companion:Object.freeze({x:1051,y:344}),direction:"up"});
   const MOUTH=Object.freeze({y:222,left:985,right:1060});
   const ZONE=Object.freeze({left:970,right:1088,top:185,bottom:310});
@@ -43,13 +43,14 @@
 
   // Explicit state machine: only dialogue taps advance, repeat-only skip cancels timers.
   function createSequence({schedule,cancel,render,crackCue}){
-    let phase="idle",timer=null,repeat=false;
+    let phase="idle",timer=null,repeat=false,cancelCue=null;
     function clear(){if(timer!==null){cancel(timer);timer=null;}}
     function show(next){phase=next;render(phase,repeat);}
     function after(next,delay){timer=schedule(()=>{timer=null;next();},delay);}
     function timed(name,next){show(name);after(next,TIME[name]);}
-    function end(){clear();show("end");}
-    function crack(){show("crack");try{crackCue();}catch(_){}after(()=>timed("linger",()=>timed("black",end)),TIME.crack);}
+    function end(){clear();if(phase==="zoom"){try{cancelCue?.();}catch(_){}}cancelCue=null;show("end");}
+    function crack(){show("crack");cancelCue=null;after(()=>timed("linger",()=>timed("black",end)),TIME.crack);}
+    function zoom(){show("zoom");try{cancelCue=crackCue(TIME.zoom);}catch(_){}after(crack,TIME.zoom);}
     function start(again){
       if(phase!=="idle")return false;
       repeat=again===true;
@@ -58,7 +59,7 @@
     }
     function tap(){
       if(phase==="line1"){show("line2");return true;}
-      if(phase==="line2"){crack();return true;}
+      if(phase==="line2"){zoom();return true;}
       return false;
     }
     function skip(){if(!repeat||phase==="idle"||phase==="end")return false;end();return true;}
@@ -67,6 +68,7 @@
 
   const FRONT="./assets/tarot/major/07-the-chariot.webp";
   const BACK="./assets/tarot/backs/tarot-card-back.webp";
+  const CRACK="./assets/events/hoshisuna/ending/chariot-compass-crack.webp";
   const SITE="https://reverse-shion.github.io/lumiere-gate.html";
   let loading=null,imagesReady=false,active=false;
   function preload(){
@@ -75,7 +77,7 @@
       const img=new Image();img.onload=()=>img.naturalWidth&&img.naturalHeight?resolve(img):reject(Error(src));
       img.onerror=()=>reject(Error(src));img.src=src;
     });
-    loading=Promise.all([load(FRONT),load(BACK)]).then(()=>{imagesReady=true;return true;}).catch(error=>{
+    loading=Promise.all([load(FRONT),load(BACK),load(CRACK)]).then(()=>{imagesReady=true;return true;}).catch(error=>{
       console.warn("[Demo ending] card asset unavailable",error);
       loading=null;return false;
     });
@@ -84,7 +86,7 @@
 
   // A single restrained glass-like crack, synthesized on the second dialogue tap.
   // No existing BGM node, gain, playback state or audio file is touched.
-  function playCrack(){
+  function playCrack(delay=0){
     const AudioContext=window.AudioContext||window.webkitAudioContext;
     if(!AudioContext)return;
     const context=new AudioContext();
@@ -95,7 +97,8 @@
     filter.type="bandpass";filter.frequency.value=3100;filter.Q.value=.85;gain.gain.value=.12;
     source.buffer=buffer;source.connect(filter);filter.connect(gain);gain.connect(context.destination);
     source.onended=()=>{context.close().catch(()=>{});};
-    try{source.start();context.resume().catch(()=>context.close().catch(()=>{}));}catch(_){context.close().catch(()=>{});}
+    try{source.start(context.currentTime+delay/1000);context.resume().catch(()=>context.close().catch(()=>{}));}catch(_){context.close().catch(()=>{});}
+    return ()=>{try{source.stop();}catch(_){}context.close().catch(()=>{});};
   }
 
   function start({record,lock}={}){
@@ -110,7 +113,7 @@
     el.innerHTML='<div class="hde-veil" aria-hidden="true"></div><div class="hde-stars" aria-hidden="true"></div>'+
       '<div class="hde-card" aria-hidden="true"><div class="hde-rotor">'+
       '<img class="hde-back" alt="" src="'+BACK+'"><div class="hde-front"><img alt="" src="'+FRONT+'">'+
-      '<svg class="hde-crack" viewBox="0 0 1024 1536" preserveAspectRatio="none"><path pathLength="1" class="hde-crack-shadow" d="M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910"/><path pathLength="1" class="hde-crack-shadow hde-crack-branch" d="M571 950 L592 944 L598 927"/><path pathLength="1" class="hde-crack-light" d="M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910"/><path pathLength="1" class="hde-crack-light hde-crack-branch" d="M571 950 L592 944 L598 927"/><path pathLength="1" class="hde-crack-core" d="M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910"/><path pathLength="1" class="hde-crack-core hde-crack-branch" d="M571 950 L592 944 L598 927"/></svg>'+
+      '<div class="hde-crack"><img alt="" src="'+CRACK+'"></div>'+
       '</div></div><span class="hde-arcana">VII ・ 戦車</span></div>'+
 
       '<button type="button" class="hde-skip" hidden>演出をスキップ</button>'+

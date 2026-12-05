@@ -38,10 +38,10 @@ test("first view follows exact durations, waits for two taps, cracks once and ca
   const h=sequence();assert(h.seq.start(false));assert(!h.seq.start(false));assert(!h.seq.skip());
   for(let i=0;i<5;i++){assert(!h.seq.tap());h.next();}
   assert.equal(h.elapsed,7200);assert.equal(h.seq.phase,"line1");assert.equal(h.jobs.size,0);
-  assert(h.seq.tap());assert.equal(h.seq.phase,"line2");assert(h.seq.tap());assert.equal(h.cues,1);
+  assert(h.seq.tap());assert.equal(h.seq.phase,"line2");assert(h.seq.tap());assert.equal(h.seq.phase,"zoom");assert.equal(h.cues,1);h.next();assert.equal(h.seq.phase,"crack");
   assert(!h.seq.tap());assert(!h.seq.skip());h.next();h.next();h.next();
-  assert.equal(h.elapsed,12500);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
-  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","crack","linger","black","end"]);
+  assert.equal(h.elapsed,13100);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
+  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","zoom","crack","linger","black","end"]);
   assert.equal(E.TIME.end,1500);
 });
 test("repeat skip is opt-in, cancels all pending steps and cannot duplicate the cue",()=>{
@@ -105,14 +105,18 @@ test("ending uses the canonical main shared dialogue controller and the Lumiere 
   assert.doesNotMatch(css,/\.hde-(?:dialogue|speaker|line|next)\s*\{/);
   assert.doesNotMatch(ui,/class="hde-dialogue"/);
 });
-test("wheel crack uses a branched, high-contrast screen-width overlay, without replacing the card",()=>{
+test("compass crack uses the supplied masked image, fixed placement and zoom before reveal",()=>{
   const ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8"),css=fs.readFileSync("hoshisuna-demo-ending.css","utf8");
-  assert.match(ui,/M600 1008 L581 995 L586 977 L566 969 L571 950 L548 940 L554 922 L535 910/);
-  assert.match(ui,/hde-crack-branch" d="M571 950 L592 944 L598 927/);
-  assert.match(css,/scale\(1\.22\)/);
-  assert.match(css,/\.hde-crack-core\{[^}]*vector-effect:non-scaling-stroke;stroke-width:1\.8px/);
-  assert.match(css,/\.hde-crack-shadow\{[^}]*stroke-width:4px/);
+  const asset=fs.readFileSync("assets/events/hoshisuna/ending/chariot-compass-crack.webp");
+  assert.equal(require("node:crypto").createHash("sha1").update("blob "+asset.length+"\0").update(asset).digest("hex"),"82ad97595699637ce5bea52e9ec25109d95d64bc");
+  assert.match(ui,/load\(CRACK\)/);assert.match(ui,/class="hde-crack"><img/);assert.doesNotMatch(ui,/<svg class="hde-crack"/);
+  assert.match(css,/left:38\.0859375%;top:52\.734375%;width:24\.4140625%/);
+  assert.match(css,/transform-origin:50\.293% 60\.872%/);
+  assert.match(css,/scale\(1\.4\)/);
+  assert.match(css,/clip-path:circle\(0% at 50% 50%\);transition:clip-path \.6s linear/);
+  assert.match(css,/clip-path:circle\(71% at 50% 50%\)/);
   assert.match(ui,/07-the-chariot\.webp/);
+  assert.equal(E.TIME.zoom,600);assert.equal(E.TIME.crack,800);
 });
 
 
@@ -141,4 +145,13 @@ test("encounter preview and public entry share the actual cave gate, overlay and
   assert.match(html,/if\(new URLSearchParams\(location.search\).get\("dev"\)==="hoshisuna"\)[\s\S]*document.write\('<script src="\.\/dev-checkpoints\.js/);
   assert.match(ui,/hoshisuna-encounter-ending"\) api\.preload\(\)/);
   assert.doesNotMatch(ui,/localStorage|sessionStorage|TarotProgressCore/);
+});
+
+
+test("repeat skip during pre-crack zoom cancels delayed sound and pending reveal",()=>{
+  const jobs=new Map();let nextId=0,cues=0,cancelled=0,delay=0;
+  const seq=E.createSequence({schedule:(fn,ms)=>{jobs.set(++nextId,fn);return nextId;},cancel:id=>jobs.delete(id),render:()=>{},crackCue:ms=>{cues++;delay=ms;return ()=>cancelled++;}});
+  seq.start(true);for(let i=0;i<5;i++){const [id,fn]=jobs.entries().next().value;jobs.delete(id);fn();}
+  seq.tap();seq.tap();assert.equal(seq.phase,"zoom");assert.equal(delay,600);assert.equal(cues,1);assert(seq.skip());
+  assert.equal(seq.phase,"end");assert.equal(jobs.size,0);assert.equal(cancelled,1);
 });
