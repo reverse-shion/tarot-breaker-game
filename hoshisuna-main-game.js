@@ -79,6 +79,11 @@
   const hoshisunaIsolated = location.pathname.endsWith("/hoshisuna-main.html") && (window.TarotHoshisunaEntry?.publicMode || params.get("dev") === "hoshisuna");
   const transformationReplay = hoshisunaIsolated && !window.TarotHoshisunaEntry?.publicMode &&
     params.getAll("preview").length === 1 && ["manifestation", "encounter"].includes(params.get("preview"));
+  const demoEndingPreview = hoshisunaIsolated && !window.TarotHoshisunaEntry?.publicMode &&
+    window.TarotDevCheckpoints?.resolve(location.search)?.id === "hoshisuna-encounter-ending";
+  const previewEndingRecord = demoEndingPreview ? window.TarotHoshisunaDemoEnding.createPreviewRecorder(
+    ()=>window.CaritasEncounterDebug?.getState?.().done === true
+  ) : null;
   const stage3Dev = ["star-gate-full", "star-gate-from-lumiere"].includes(params.get("dev")) && window.__TAROT_DEV_STAGE3__ === true;
   const stage3Runtime = stage3Dev || window.__TAROT_PUBLIC_STAR_GATE__ === true;
   const enteringFromLanding = params.get("from") === "landing";
@@ -126,6 +131,8 @@
   let ready = false;
   let running = false;
   let leavingMap = false;
+  let demoEndingGate = null;
+  let demoEndingActive = false;
   let gardenExitArmed = false;
   let gardenExitRef = { ...DEFAULT_SPAWN };
   const eastPassage = window.TarotGardenEastPassage;
@@ -842,7 +849,7 @@
   }
 
   function updatePlayer(dt) {
-    if (leavingMap) return;
+    if (leavingMap || demoEndingActive) return;
     if (updateStageActor("shion", dt)) return;
     const from = playerRef();
     const next = controls.step(from, dt, SPEED);
@@ -880,6 +887,30 @@
 
     player.x = next.x * scale.x;
     player.y = next.y * scale.y;
+
+    // New demo ending is isolated from the existing west return and rescue flow.
+    if (demoEndingGate && next.moving && document.body.classList.contains("scene-ready") &&
+        document.body.classList.contains("caritas-departed") && !sceneLockOwner &&
+        !outsideInteraction && !controls.state.suspended && !caritasInvocation.locked &&
+        !window.TarotDialogue?.getState?.().active && shiopon.following && !shiopon.hidden &&
+        demoEndingGate.observe(from,next)) {
+      const started = window.TarotHoshisunaDemoEnding?.start({
+        record:()=>demoEndingPreview ? previewEndingRecord() : window.TarotHoshisunaEntry.recordEnding(),
+        lock:()=>{
+          demoEndingActive = true;
+          sceneLockOwner = "hoshisuna-demo-ending";
+          controls.suspend();
+          clearInput("demo-ending");
+          npcSuspended = true;
+          player.moving = false;
+          player.frame = 0;
+          anim = 0;
+          shiopon.moving = false;
+          shiopon.frame = 0;
+        },
+      });
+      if (started) return;
+    }
 
     // Only actual westbound player movement in the public Starroad can return.
     if (window.TarotHoshisunaEntry?.publicMode && next.moving &&
@@ -3033,12 +3064,15 @@
       shiopon.hidden = false;
       actorVisibility.lumiere = 0;
       // Spawn behind Shion before activating the original main follow logic.
-      const startBehind = {x:spawnRef.x-56,y:spawnRef.y};
+      const caveResume = window.TarotHoshisunaEntry?.spawnId === "cave_approach";
+      const startBehind = caveResume ? window.TarotHoshisunaDemoEnding.SPAWN.companion : {x:spawnRef.x-56,y:spawnRef.y};
+      if (caveResume) player.dir = window.TarotHoshisunaDemoEnding.SPAWN.direction;
       if (!collision.isWalkable(startBehind.x,startBehind.y)) throw new Error("hoshisuna-rear-spawn-invalid");
       shiopon.x = startBehind.x * scale.x;
       shiopon.y = startBehind.y * scale.y;
-      shiopon.dir = "right";
+      shiopon.dir = player.dir;
       startShioponFollow();
+      if (window.TarotHoshisunaEntry?.publicMode || demoEndingPreview) demoEndingGate = window.TarotHoshisunaDemoEnding.createGate(spawnRef);
     }
     if (!hoshisunaIsolated && window.TarotDialogue?.getState().joined) {
       startShioponFollow();
@@ -3987,6 +4021,8 @@
         // The existing follower spawns 56 world units behind Shion, also on
         // walkable ground. Default ?dev=hoshisuna spawn remains unchanged.
         if(transformationReplay)spawnRef = {x:1088,y:331};
+        if (window.TarotHoshisunaEntry?.spawnId === "cave_approach")
+          spawnRef = {...window.TarotHoshisunaDemoEnding.SPAWN.player};
         if (!collision.isWalkable(spawnRef.x,spawnRef.y)) throw new Error("hoshisuna-player-spawn-invalid");
         gardenExitRef = {...spawnRef};
       } else if (stage3Dev) {
@@ -4137,9 +4173,11 @@
         window.TarotHoshisunaEntry?.settle({
           assetsReady: ready && map.complete && map.naturalWidth > 0,
           collisionReady: !!collision,
-          spawnResolved: player.x === 108 * scale.x && player.y === 488 * scale.y,
+          spawnResolved: player.x === spawnRef.x * scale.x && player.y === spawnRef.y * scale.y,
           historyRestored: true,
-          companionPlaced: shiopon.following && !shiopon.hidden && shiopon.x === 52 * scale.x && shiopon.y === 488 * scale.y,
+          companionPlaced: shiopon.following && !shiopon.hidden && (window.TarotHoshisunaEntry?.spawnId === "cave_approach"
+            ? collision.isWalkable(shioponRef().x,shioponRef().y) && refDistance(shioponRef(),playerRef()) >= SHIOPON_FOLLOW_MIN_GAP
+            : shiopon.x === 52 * scale.x && shiopon.y === 488 * scale.y),
           arrivalSettled: running && document.body.classList.contains("scene-rendered"),
         });
         clearTimeout(window.gardenArrivalTimeout);

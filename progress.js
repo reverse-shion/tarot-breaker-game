@@ -70,6 +70,9 @@
         (value.companion !== "joined_with_shion" ||
         !["garden_star_gate_anomaly","garden_star_sand_route_known"].every(id => completedEvents.includes(id))))
       return { ok: false, reason: "checkpoint-prerequisite" };
+    if (mapId === "hoshisuna" && value.checkpoint.spawnId === "cave_approach" &&
+        !completedEvents.includes("hoshisuna_demo_ending_reached"))
+      return { ok: false, reason: "checkpoint-prerequisite" };
     // Return-only spawns cannot be obtained before their incoming route unlocks.
     if (mapId === "alenon" && value.checkpoint.spawnId === "pad_return" &&
         !completedEvents.includes("alenon_prologue"))
@@ -198,6 +201,23 @@
       const outcome = persist(candidate);
       return { completed: outcome.persisted, ...outcome };
     }
+    // Only this explicitly authorized event may move its own completed checkpoint
+    // on a later visit. All existing completeEvent duplicate semantics are unchanged.
+    function recordDemoEnding() {
+      const existing = requireCurrent();
+      const eventId = "hoshisuna_demo_ending_reached";
+      const checkpoint = {mapId:"hoshisuna",spawnId:"cave_approach"};
+      if (existing.checkpoint.mapId !== checkpoint.mapId ||
+          !existing.completedEvents.includes("hoshisuna_caritas_rescued"))
+        throw new ProgressValidationError("ending-prerequisite");
+      if (!existing.completedEvents.includes(eventId)) {
+        const outcome = completeEvent(eventId,checkpoint);
+        return {...outcome,repeat:false};
+      }
+      if (existing.checkpoint.spawnId === checkpoint.spawnId)
+        return {persisted:!volatile,repeat:true,state:copy(existing)};
+      return {...persist({...existing,checkpoint}),repeat:true};
+    }
     function commitArrival(edge) {
       const existing = requireCurrent();
       const match = registry.validateRoute(edge, existing.completedEvents);
@@ -247,7 +267,7 @@
       return { started: true, ...outcome };
     }
     return Object.freeze({
-      load, getCheckpoint, getCurrentState, isEventCompleted, completeEvent, commitArrival, setCompanion, resetGame,
+      load, getCheckpoint, getCurrentState, isEventCompleted, completeEvent, recordDemoEnding, commitArrival, setCompanion, resetGame,
     });
   }
 

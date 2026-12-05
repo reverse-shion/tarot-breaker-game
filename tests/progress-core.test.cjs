@@ -51,13 +51,13 @@ test('v1 registry contains exactly the contracted semantic IDs and immutable met
   assert.equal(STORAGE_KEY, 'tarot-breaker:progress-v1');
   assert.deepEqual(Object.keys(Registry.maps), ['alenon', 'star_country_landing', 'star_gate_garden', 'hoshisuna']);
   assert.deepEqual(Object.keys(Registry.events), [
-    'alenon_prologue', 'landing_devil_memory', 'garden_shiopon_meet', 'garden_lumiere_gate', 'garden_star_gate_anomaly', 'garden_star_sand_route_known', 'hoshisuna_caritas_rescued',
+    'alenon_prologue', 'landing_devil_memory', 'garden_shiopon_meet', 'garden_lumiere_gate', 'garden_star_gate_anomaly', 'garden_star_sand_route_known', 'hoshisuna_caritas_rescued', 'hoshisuna_demo_ending_reached',
   ]);
   assert.deepEqual(Registry.companionStates, ['not_joined', 'joined_with_shion', 'waiting_at_landing']);
   assert.deepEqual(Registry.maps.alenon.spawnIds, ['intro', 'pad_return']);
   assert.deepEqual(Registry.maps.star_country_landing.spawnIds, ['pad_ground', 'garden_entrance']);
   assert.deepEqual(Registry.maps.star_gate_garden.spawnIds, ['south_gate', 'east_gate']);
-  assert.deepEqual(Registry.maps.hoshisuna.spawnIds, ['west_entrance']);
+  assert.deepEqual(Registry.maps.hoshisuna.spawnIds, ['west_entrance', 'cave_approach']);
   assert.equal(Registry.routes.length, 7);
   for (const map of Object.values(Registry.maps)) {
     assert.ok(map.spawnIds.includes(map.defaultSpawnId));

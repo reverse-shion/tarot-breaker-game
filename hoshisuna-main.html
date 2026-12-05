@@ -58,6 +58,12 @@
 <script src="./progress.js"></script>
 <script src="./starroad-return-route.js"></script>
 <script src="./hoshisuna-public-entry.js"></script>
+<script>
+  if(new URLSearchParams(location.search).get("dev")==="hoshisuna")
+    document.write('<script src="./dev-checkpoints.js?v=hoshisuna-encounter-ending-1"><\/script>');
+</script>
+<link rel="stylesheet" href="./hoshisuna-demo-ending.css?v=3" />
+<script src="./hoshisuna-demo-ending.js?v=4" defer></script>
 <style id="hoshisuna-only-scene">
 /* Use main Garden's existing two-layer waterfall animation with Starroad's waterfall-only overlay. */
 .scene-background,.scene-fountain-base,.scene-fountain-water,
@@ -156,7 +162,7 @@
     <script src="./lumiere-sway.js?v=lumiere-local-sway-v1" defer></script>
     <script src="./hoshisuna-caritas-collision.js" defer></script>
     <script src="./caritas-manifestation-audio.js?v=invocation-skyfall-5500-v1" defer></script>
-    <script src="./hoshisuna-main-game.js?v=caritas-tarot-persistent-v3" data-collision-url="./assets/events/hoshisuna/map/starroad-collision.json" data-shiopon-base="./assets/sprites/shiopon/" data-lumiere-base="./assets/sprites/lumiere/" defer></script>
+    <script src="./hoshisuna-main-game.js?v=caritas-tarot-persistent-v3&ending=preview-1" data-collision-url="./assets/events/hoshisuna/map/starroad-collision.json" data-shiopon-base="./assets/sprites/shiopon/" data-lumiere-base="./assets/sprites/lumiere/" defer></script>
     <script src="./shared-dialogue.js?v=20260920-dialogue-ui-v3" defer></script>
     <script src="./caritas-battle-core.js?v=written-reward-v1-20261029" defer></script>
 

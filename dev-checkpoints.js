@@ -91,10 +91,26 @@
     receivingRuntime:"real dialogue.js Lumiere completion -> existing choice -> real Stage3 -> Aftermath",
     expectedFirstRuntimeState:"decoded present Garden (810,400), Shiopon joined, Lumiere unfinished, no gate choice",
     durableWritePolicy:"FORBIDDEN; observed real dialogue facts in in-memory Journey only"});
+  register("hoshisuna-encounter-ending", {event:"hoshisuna-demo-ending",segment:"cave-demo-ending",map:"hoshisuna",spawn:"Caritas approach (1088,331)",
+    temporaryState:Object.freeze({caritasRescued:false,companion:"joined_with_shion"}),
+    requiredRuntime:Object.freeze(["hoshisuna-main.html","hoshisuna-main-game.js","caritas-battle-event.js","hoshisuna-caritas-outro.js","hoshisuna-demo-ending.js","shared-dialogue.js"]),
+    entryAction:"?dev=hoshisuna&battle=tactical&preview=encounter; complete real rescue, then walk north across the cave threshold",
+    emittedSignal:"tarot-breaker:demo-ending-start",
+    receivingRuntime:"real Caritas map farewell and shared cave trigger / ending sequence",
+    expectedFirstRuntimeState:"ordinary encounter preview, rescue unfinished; ending cannot start before real completion",
+    durableWritePolicy:"FORBIDDEN for production Progress; ending receipt held in page memory only"});
   Object.freeze(definitions);
   function get(id) { return Object.prototype.hasOwnProperty.call(definitions, id) ? definitions[id] : null; }
   function list() { return Object.values(definitions); }
   function isDevRequest(search) { return new URLSearchParams(search || "").has("dev"); }
-  function resolve(search) { return get(new URLSearchParams(search || "").get("dev")); }
+  function resolve(search) {
+    const p=new URLSearchParams(search || ""),dev=p.get("dev");
+    if(dev==="hoshisuna"||dev==="hoshisuna-encounter-ending"){
+      return dev==="hoshisuna"&&p.getAll("dev").length===1&&p.getAll("preview").length===1&&
+        p.get("preview")==="encounter"&&p.getAll("battle").length===1&&p.get("battle")==="tactical"&&
+        !p.has("from")&&!p.has("entry")&&!p.has("editor")?get("hoshisuna-encounter-ending"):null;
+    }
+    return get(dev);
+  }
   return Object.freeze({definitions, get, list, resolve, isDevRequest});
 });
