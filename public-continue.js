@@ -20,7 +20,8 @@
     const supported =
       (context.mapId === "alenon" && ["intro", "pad_return"].includes(context.spawnId)) ||
       (context.mapId === "star_country_landing" && ["pad_ground", "garden_entrance"].includes(context.spawnId)) ||
-      (context.mapId === "star_gate_garden" && context.spawnId === "south_gate");
+      (context.mapId === "star_gate_garden" && context.spawnId === "south_gate") ||
+      (context.mapId === "hoshisuna" && context.spawnId === "west_entrance");
     if (!supported) return Object.freeze({ok:false, status:"preparing"});
     return Object.freeze({ok:true, status:"valid", context, url:"./" + context.entryFile + "?entry=continue"});
   }

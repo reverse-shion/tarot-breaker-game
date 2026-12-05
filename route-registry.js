@@ -19,6 +19,10 @@
       mapId: "star_gate_garden", entryFile: "index.html", debugName: "星門庭園",
       spawnIds: Object.freeze(["south_gate"]), defaultSpawnId: "south_gate",
     }),
+    hoshisuna: Object.freeze({
+      mapId: "hoshisuna", entryFile: "hoshisuna-main.html", debugName: "星砂の道",
+      spawnIds: Object.freeze(["west_entrance"]), defaultSpawnId: "west_entrance",
+    }),
   });
 
   const events = Object.freeze({
@@ -48,6 +52,10 @@
       eventId: "garden_star_sand_route_known", mapId: "star_gate_garden",
       checkpointSpawnId: "south_gate", requires: Object.freeze(["garden_lumiere_gate"]),
     }),
+    hoshisuna_caritas_rescued: Object.freeze({
+      eventId: "hoshisuna_caritas_rescued", mapId: "hoshisuna",
+      checkpointSpawnId: "west_entrance", requires: Object.freeze(["garden_star_gate_anomaly", "garden_star_sand_route_known"]),
+    }),
   });
 
   const companionStates = Object.freeze([
@@ -60,6 +68,7 @@
     Object.freeze({ sourceMapId: "star_country_landing", destinationMapId: "star_gate_garden", spawnId: "south_gate", reason: "gate_to_garden", requires: Object.freeze(["alenon_prologue", "landing_devil_memory"]) }),
     Object.freeze({ sourceMapId: "star_gate_garden", destinationMapId: "star_country_landing", spawnId: "garden_entrance", reason: "garden_to_landing", requires: Object.freeze(["alenon_prologue", "landing_devil_memory"]) }),
     Object.freeze({ sourceMapId: "star_country_landing", destinationMapId: "alenon", spawnId: "pad_return", reason: "pad_to_alenon", requires: Object.freeze(["alenon_prologue"]) }),
+    Object.freeze({ sourceMapId: "star_gate_garden", destinationMapId: "hoshisuna", spawnId: "west_entrance", reason: "garden_to_hoshisuna", requires: Object.freeze(["garden_lumiere_gate", "garden_star_gate_anomaly", "garden_star_sand_route_known"]) }),
   ]);
 
   const companionTransitions = Object.freeze([

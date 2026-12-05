@@ -1,4 +1,4 @@
-/* East passage B-line foundation. Not wired into production collision or Progress. */
+/* Authored east passage, player footpoint geometry and Garden departure. */
 (function (root, factory) {
   const api = factory(typeof module === 'object' && module.exports
     ? require('./progress.js') : root.TarotProgressCore);
@@ -35,6 +35,19 @@
       return false;
     }
   }
+  function issueDeparture(resume, storage, state, createToken) {
+    const edge = { sourceMapId: 'star_gate_garden', destinationMapId: 'hoshisuna',
+      spawnId: 'west_entrance', reason: 'garden_to_hoshisuna' };
+    const store = resume.createHandoffStore({storage, now: Date.now, createToken});
+    const issued = store.issue({edge, state});
+    if (issued.ok || issued.reason !== 'handoff-in-flight') return issued;
+    // An interrupted asset load can leave a valid, uncommitted receipt. A
+    // second physical crossing with the same durable source can reuse it.
+    const pending = JSON.parse(storage.getItem(resume.HANDOFF_KEY));
+    const sameEdge = Object.keys(edge).every(key => pending.edge[key] === edge[key]);
+    if (!sameEdge || JSON.stringify(pending.sourceState) !== JSON.stringify(state)) return issued;
+    return { ok: true };
+  }
   function cross(a, b, c) {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   }
@@ -62,6 +75,18 @@
     const t = Math.max(0, Math.min(1, ((point.x - line.a.x) * dx + (point.y - line.a.y) * dy) / (dx * dx + dy * dy)));
     return Math.hypot(point.x - line.a.x - t * dx, point.y - line.a.y - t * dy);
   }
+  // Only a real west-to-east footpoint crossing of the authored B line
+  // can request the Starroad transition. Never trigger on a tap or path probe.
+  function crossesEastExit(from, to, line = B_LINE) {
+    if (!validPoint(from) || !validPoint(to) || !validLine(line) ||
+        line.a.x !== line.b.x || from.x >= line.a.x || to.x < line.a.x) return false;
+    return intersects(from, to, line.a, line.b);
+  }
+  const STARROAD_SPAWN = Object.freeze({
+    player: Object.freeze({x:108,y:488}),
+    companion: Object.freeze({x:52,y:488}),
+    direction: 'right'
+  });
   function createFeedbackThrottle(intervalMs = 1500) {
     if (!Number.isFinite(intervalMs) || intervalMs < 0) throw new TypeError('Invalid feedback interval');
     let last = -Infinity;
@@ -75,5 +100,5 @@
       reset() { last = -Infinity; },
     });
   }
-  return Object.freeze({ KNOWLEDGE_EVENT, REF, B_LINE, validLine, routeKnown, wouldBlock, distanceToLine, createFeedbackThrottle });
+  return Object.freeze({ KNOWLEDGE_EVENT, REF, B_LINE, validLine, routeKnown, issueDeparture, wouldBlock, distanceToLine, crossesEastExit, STARROAD_SPAWN, createFeedbackThrottle });
 });
