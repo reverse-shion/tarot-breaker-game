@@ -16,6 +16,7 @@ jobs:
       matrix:
         sha:
           - 2c31cc38a1b37d8f0bc032619930817af4110fb1
+          - a26c0dd936becd02a163a805647b7544369e1fdf
           - ad42acaf04663986211898670f184fa9a30fd6d1
         delivery: [localhost, raw]
     steps:
