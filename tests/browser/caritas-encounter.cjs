@@ -18,6 +18,26 @@ async function boot(page){
  await page.waitForFunction(()=>window.CaritasEncounterDebug?.getState().sceneReady===true,null,{timeout:15000});
 }
 async function tap(page,target){
+ // Arrival is within 8 world pixels; the camera continues easing after the
+ // actor stops. A real touch must be calculated from a stable drawn frame.
+ // Do not retry a failed move or loosen any arrival/encounter assertion.
+ await page.evaluate(()=>new Promise((resolve,reject)=>{
+  let prev=null,stableSince=null;
+  const start=performance.now();
+  function frame(now){
+   const map=document.getElementById("map-layer");
+   const p=window.TarotStage.getState().actors.shion;
+   const m=new DOMMatrixReadOnly(map.style.transform);
+   const cur=[p.x,p.y,m.a,m.d,m.e,m.f];
+   const unchanged=prev&&cur.every((v,i)=>Math.abs(v-prev[i])<0.02);
+   if(unchanged){if(stableSince===null)stableSince=now;if(now-stableSince>=160){resolve();return;}}
+   else stableSince=null;
+   prev=cur;
+   if(now-start>8000){reject(Error("actor/map did not settle before input"));return;}
+   requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+ }));
  const screen=await page.evaluate(p=>{
   // Starroad does not expose the Stage3-only cinematic camera bridge.
   // The real draw loop publishes the exact map translation, zoom and size
@@ -29,6 +49,7 @@ async function tap(page,target){
   return {x:r.left+p.x*w/1448*m.a+m.e,y:r.top+p.y*h/1086*m.d+m.f,left:r.left,top:r.top,right:r.right,bottom:r.bottom};
  },target);
  assert(screen.x>screen.left&&screen.x<screen.right&&screen.y>screen.top&&screen.y<screen.bottom,"tap outside viewport "+JSON.stringify({target,screen}));
+ console.log("TAP",JSON.stringify({from:(await state(page)).stage.actors.shion,target,screen:{x:screen.x,y:screen.y}}));
  await page.touchscreen.tap(screen.x,screen.y);
 }
 async function walk(page,target){
