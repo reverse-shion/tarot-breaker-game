@@ -176,8 +176,8 @@ async function verifyBattleEnding(page){
  const deadline=Date.now()+90000;
  while(Date.now()<deadline&&(await ending.getAttribute("data-phase"))!=="end"){
   const phase=await ending.getAttribute("data-phase");
-  if(["line1","line2"].includes(phase)&&await page.locator("#dialogue-advance").isVisible())
-   await page.locator("#dialogue-advance").click({timeout:5000});
+  if(["line1","line2"].includes(phase)&&await ending.locator("#hde-dialogue-advance").isVisible())
+   await ending.locator("#hde-dialogue-advance").click({timeout:5000});
   await page.waitForTimeout(220);
  }
  assert.equal(await ending.getAttribute("data-phase"),"end");
