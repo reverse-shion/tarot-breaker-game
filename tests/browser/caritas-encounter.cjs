@@ -194,12 +194,48 @@ async function verifyBattleEnding(page){
  await page.waitForURL("**/index.html",{timeout:30000});
  await page.locator("#continue").click({timeout:60000});
  await page.waitForURL("**/hoshisuna-main.html?entry=continue",{waitUntil:"commit",timeout:60000});
- await page.waitForFunction(()=>document.body.classList.contains("scene-ready"),null,{timeout:75000});
+ // Navigation commit can precede creation of document.body. Distinguish
+ // not-yet-parsed DOM from an explicit scene-load-error; never swallow errors.
+ await page.waitForFunction(()=>{
+  const body=document.body;
+  return !!body&&(body.classList.contains("scene-ready")||body.classList.contains("scene-load-error"));
+ },null,{timeout:75000});
+ const readiness=await page.evaluate(()=>({
+  ready:document.body?.classList.contains("scene-ready")===true,
+  loadError:document.body?.classList.contains("scene-load-error")===true,
+  spawn:window.TarotHoshisunaEntry?.spawnId,
+  rescued:window.TarotHoshisunaEntry?.rescued
+ }));
+ assert(readiness.ready&&!readiness.loadError,"Continue scene initialization failed "+JSON.stringify(readiness));
+ assert.equal(readiness.spawn,"cave_approach");
+ assert.equal(readiness.rescued,true);
  await page.waitForFunction(()=>window.CaritasEncounterDebug?.getState().done===true,null,{timeout:15000});
+ await page.waitForTimeout(600);
+ const resumed=await state(page);
+ const endingApi=require(path.resolve("hoshisuna-demo-ending.js"));
+ assert.equal(resumed.encounter.story,"complete");
+ assert(dist(resumed.stage.actors.shion,endingApi.SPAWN.player)<.01,"restored Shion cave spawn");
+ assert(collision.isWalkable(resumed.stage.actors.shiopon.x,resumed.stage.actors.shiopon.y),"restored companion walkable");
+ assert(await page.locator(".hoshi-caritas").isHidden(),"rescued Caritas still visible");
  assert.equal(await page.locator("#hoshi-demo-ending").count(),0,"ending auto-triggered after Continue");
  assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),final);
- console.log("ENDING CONTINUE PASS",JSON.stringify(await state(page)));
+ console.log("ENDING CONTINUE PASS",JSON.stringify(resumed));
  await page.screenshot({path:"caritas-ending-continue.png"});
+ // Real southward exit from the outer zone, then a northbound re-entry.
+ // Repeat-only skip must be visible and must suppress the blessing.
+ await walkRescued(page,{x:1080,y:340});
+ assert.equal(await ending.count(),0,"ending triggered while retreating");
+ await walkRescued(page,{x:1025,y:207},true);
+ await ending.waitFor({state:"visible",timeout:20000});
+ await ending.locator(".hde-skip").waitFor({state:"visible",timeout:10000});
+ await ending.locator(".hde-skip").click({timeout:5000});
+ await page.waitForFunction(()=>document.getElementById("hoshi-demo-ending")?.dataset.phase==="end",null,{timeout:10000});
+ assert(await ending.locator(".hde-blessing").isHidden(),"repeat skip must suppress blessing");
+ assert.equal(await ending.locator(".hde-blessing").getAttribute("aria-hidden"),"true");
+ assert(await ending.locator(".hde-title").isEnabled());
+ assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),final);
+ console.log("ENDING REPEAT SKIP PASS",JSON.stringify(final));
+ await page.screenshot({path:"caritas-ending-repeat-skip.png"});
 }
 
 (async()=>{
