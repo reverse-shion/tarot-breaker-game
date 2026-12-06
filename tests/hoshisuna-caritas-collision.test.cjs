@@ -49,7 +49,7 @@ test('guard rejects missing dependency rather than silently disabling collision'
 test('authored Caritas approach line spans the actual corridor and stops only northbound crossings',()=>{
  const {APPROACH_LINE:L,APPROACH_STAGE:P,crossesApproach:cross}=require('../hoshisuna-caritas-collision.js');
  assert.deepEqual(L,{y:360,left:1040,right:1145});
- assert.deepEqual(P,{x:1110,y:360});
+ assert.deepEqual(P,{x:1080,y:320});
  assert(collision.isWalkable(P.x,P.y));
  let walkable=0;
  for(let x=0;x<=1448;x+=.5){
@@ -71,13 +71,13 @@ test('each nearby legal entrance point can walk to the stage mark without crossi
    if(!collision.isWalkable(x,y))continue;
    assert(collision.segmentClear({x,y},P),JSON.stringify({x,y}));
  }
- assert(collision.segmentClear(P,{x:1058,y:368}));
+ assert(collision.segmentClear(P,{x:1026,y:327}));
 });
 test('live movement gates before player position commit; normal event request is not polling',()=>{
  const fs=require('node:fs');
  const game=fs.readFileSync(path.join(__dirname,'../hoshisuna-main-game.js'),'utf8');
  const event=fs.readFileSync(path.join(__dirname,'../caritas-battle-event.js'),'utf8');
- assert.match(game,/hoshisunaIsolated && usesCaritasApproachLine && next\.moving &&\s*!window\.TarotHoshisunaEntry\?\.rescued &&\s*!document\.body\.classList\.contains\("caritas-departed"\) &&\s*window\.TarotHoshisunaCollision\.crossesApproach\(from,next\)[\s\S]*?clearInput\("caritas-approach-line"\)[\s\S]*?TarotCaritasApproach\?\.request\(\);\s*return;\s*}\s*player\.x = next\.x/);
+ assert.match(game,/hoshisunaIsolated && usesCaritasApproachLine && next\.moving &&\s*!window\.TarotHoshisunaEntry\?\.rescued &&\s*!document\.body\.classList\.contains\("caritas-departed"\) &&\s*window\.TarotHoshisunaCollision\.needsApproach\(from,next\)[\s\S]*?clearInput\("caritas-approach-line"\)[\s\S]*?TarotCaritasApproach\?\.request\(\);\s*return;\s*}\s*player\.x = next\.x/);
  assert.match(event,/function requestApproach\(\)[\s\S]*?armed=true;\s*if\(noticed\)offerAgain\(true\);else notice\(true\)/);
  assert.match(event,/if\(story!=="idle"\|\|done\|\|!sceneReady\(\)\|\|usesApproachLine\)return;/);
  assert.match(event,/function leave\(\)[\s\S]*?armed=false;busy=false;story="idle";unlock\(\)/);
@@ -159,4 +159,50 @@ test('actual encounter request and Leave handlers reoffer on a new approach with
  vm.runInContext('leave()',ctx);assert.equal(ctx.story,'idle');assert.equal(ctx.armed,false);
  assert.equal(vm.runInContext('requestApproach()',ctx),true);
  assert.deepEqual(calls,[['notice',true],['offer',true]]);
+});
+
+test('fixed encounter pair is reachable from left and right with safe actual routes and no horizontal-only Shion stage',()=>{
+ const api=require('../hoshisuna-caritas-collision.js'),gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ assert.deepEqual(api.APPROACH_COMPANION,{x:1026,y:327});
+ assert(api.APPROACH_STAGE.y<api.APPROACH_LINE.y);
+ assert(gap(api.APPROACH_STAGE,api.APPROACH_COMPANION)>=44);
+ let cases=0;
+ for(const shion of [{x:1048,y:360},{x:1065,y:362},{x:1090,y:365},{x:1110,y:360},{x:1134,y:360},api.APPROACH_STAGE]){
+  for(const fox of [{x:1094,y:390},{x:1100,y:410},{x:1150,y:390},{x:1080,y:350},{x:1035,y:340},{x:1050,y:350},{x:1120,y:355},api.APPROACH_COMPANION]){
+   if(!collision.isWalkable(shion.x,shion.y)||!collision.isWalkable(fox.x,fox.y)||gap(shion,fox)<20)continue;
+   const legs=api.planApproach(collision,createNavigator,shion,fox);
+   assert(legs,JSON.stringify({shion,fox}));
+   const pos={shion,shiopon:fox};
+   for(const leg of legs){
+    const other=pos[leg.actor==="shion"?"shiopon":"shion"];
+    assert.deepEqual(other,leg.other);
+    for(const point of leg.points){
+     assert(api.approachClear(collision,pos[leg.actor],point,other,leg.minGap));
+     pos[leg.actor]=point;
+    }
+   }
+   assert.deepEqual(pos.shion,api.APPROACH_STAGE);assert.deepEqual(pos.shiopon,api.APPROACH_COMPANION);cases++;
+  }
+ }
+ assert.equal(cases,42);
+});
+test('leaving from the fixed stage permits south retreat but blocks proceeding north without another offer',()=>{
+ const api=require('../hoshisuna-caritas-collision.js'),p=api.APPROACH_STAGE;
+ assert(api.needsApproach(p,{x:p.x-1,y:p.y-2}));
+ assert(!api.needsApproach(p,{x:p.x,y:p.y+5}));
+ assert(!api.needsApproach(p,p));
+ assert(api.needsApproach({x:1048,y:365},{x:1048,y:359}));
+});
+test('line entry awaits both actor walks before showing existing dialogue, without a second regroup',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(path.join(__dirname,'../caritas-battle-event.js'),'utf8');
+ const fn=source.slice(source.indexOf('function beginRegroup('),source.indexOf('function notice(',source.indexOf('function beginRegroup(')));
+ let complete,shown=0,legacy=0;
+ const ctx={story:"idle",armed:true,busy:false,owned:false,done:false,pendingRegroupNext:null,lock(){ctx.owned=true;},unlock(){ctx.owned=false;},faceCaritas(){},suspended:()=>false,console,window:{TarotHoshisunaManifestation:{prepareApproach:()=>new Promise(resolve=>{complete=resolve;}),regroup(){legacy++;return {completed:true};}}},next(){shown++;}};
+ vm.createContext(ctx);vm.runInContext(fn+';beginRegroup(next,true)',ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(shown,0);assert.equal(ctx.owned,true);assert.equal(legacy,0);
+ complete({completed:true,staged:true});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(shown,1);assert.equal(legacy,0);
 });

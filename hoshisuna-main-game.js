@@ -611,7 +611,7 @@
   function settleStageMotion(actorId, motion, { snap = false, skipped = false } = {}) {
     if (stageMotions[actorId] !== motion) return;
     const actor = stageActor(actorId);
-    if (actor && snap && motion.kind === "move") {
+    if (actor && snap && motion.kind === "move" && !(motion.approachLeg && skipped)) {
       actor.x = motion.final.x * scale.x;
       actor.y = motion.final.y * scale.y;
     }
@@ -787,7 +787,7 @@
     }
 
     const current = stageActorRef(actorId);
-    while (motion.route.length && refDistance(current, motion.route[0]) <= 0.75)
+    while (motion.route.length && refDistance(current, motion.route[0]) <= (motion.approachLeg ? 1e-7 : 0.75))
       motion.route.shift();
     const target = motion.route[0];
     if (!target) {
@@ -800,6 +800,15 @@
     const distance = Math.hypot(dx, dy);
     const step = Math.min(distance, motion.speed * dt);
     const next={x:current.x+(dx/distance)*step,y:current.y+(dy/distance)*step};
+    if(motion.approachLeg){
+      const leg=motion.approachLeg;
+      const other=stageActorRef(actorId==="shion"?"shiopon":"shion");
+      if(refDistance(other,leg.other)>1e-5||
+         !window.TarotHoshisunaCollision.approachClear(collision,current,next,other,leg.minGap)){
+        settleStageMotion(actorId,motion,{skipped:true});
+        return true;
+      }
+    }
     if(motion.caritasSafe&&!caritasSafeCollision(motion.caritasCards).segmentClear(current,next)){
       settleStageMotion(actorId,motion,{skipped:true});
       return true;
@@ -894,7 +903,7 @@
     if (hoshisunaIsolated && usesCaritasApproachLine && next.moving &&
         !window.TarotHoshisunaEntry?.rescued &&
         !document.body.classList.contains("caritas-departed") &&
-        window.TarotHoshisunaCollision.crossesApproach(from,next)) {
+        window.TarotHoshisunaCollision.needsApproach(from,next)) {
       clearInput("caritas-approach-line");
       player.moving = false;
       player.frame = 0;
@@ -3690,19 +3699,38 @@
   });
 
   if (hoshisunaIsolated) window.TarotHoshisunaManifestation=Object.freeze({
-    prepareApproach(){
-      if(!ready||!running||caritasInvocation.locked||caritasTarotSpread.active)
-        return Promise.resolve({completed:false,reason:"approach-not-ready"});
-      const from=playerRef(),target=window.TarotHoshisunaCollision.APPROACH_STAGE;
-      // The narrow left side cannot always fit the required companion
-      // composition. Walk along the entrance to a verified legal stage mark.
-      if(!collision.segmentClear(from,target))
-        return Promise.resolve({completed:false,reason:"approach-stage-blocked"});
-      const distance=refDistance(from,target);
-      if(distance<0.5)return Promise.resolve({completed:true});
-      const motion=performStageCommand({type:"move",actor:"shion",target,duration:Math.max(240,Math.ceil(distance/155*1000))});
-      return motion.promise.then(out=>({completed:out.completed&&!out.skipped&&refDistance(playerRef(),target)<0.5,
-        reason:"approach-stage-interrupted"}));
+    async prepareApproach(){
+      if(!ready||!running||caritasInvocation.locked||caritasTarotSpread.active||
+         stageMotions.shion||stageMotions.shiopon)
+        return {completed:false,reason:"approach-not-ready"};
+      const api=window.TarotHoshisunaCollision;
+      const legs=api.planApproach(collision,window.TarotNavigation.createNavigator,playerRef(),shioponRef());
+      if(!legs)return {completed:false,reason:"approach-pair-route-unavailable"};
+      shiopon.target=null;shiopon.followTarget=null;shiopon.followRoute=[];
+      shiopon.moving=false;shiopon.frame=0;shiopon.rotation=0;
+      for(const leg of legs){
+        const actorId=leg.actor;
+        const target=leg.points.at(-1);
+        const current=stageActorRef(actorId);
+        if(refDistance(current,target)<=1e-7)continue;
+        // These are collision-checked, preplanned routes for the real actors,
+        // animated by the existing stage loop at their ordinary walking speed.
+        const out=await new Promise(resolve=>{
+          stageMotions[actorId]={
+            id:++stageCommandId,kind:"move",route:leg.points.map(p=>({...p})),
+            final:{...target},speed:actorId==="shion"?SPEED:SHIOPON_FOLLOW_SPEED,
+            approachLeg:leg,anim:0,resolve
+          };
+        });
+        if(!out.completed||out.skipped||refDistance(stageActorRef(actorId),target)>1e-5)
+          return {completed:false,reason:"approach-pair-walk-interrupted"};
+      }
+      if(refDistance(playerRef(),api.APPROACH_STAGE)>1e-5||
+         refDistance(shioponRef(),api.APPROACH_COMPANION)>1e-5)
+        return {completed:false,reason:"approach-pair-position-mismatch"};
+      const shion=playerRef(),fox=shioponRef();
+      setDirection(shiopon,shion.x-fox.x,shion.y-fox.y);
+      return {completed:true,staged:true};
     },
     regroup(){
       if(!ready||!running||caritasInvocation.locked||caritasTarotSpread.active)

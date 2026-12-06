@@ -787,6 +787,7 @@ function beginRegroup(next,lineEntry=false){
      const staged=await window.TarotHoshisunaManifestation?.prepareApproach?.();
      if(!staged?.completed)return {completed:false,reason:staged?.reason||"approach-stage-unavailable"};
      faceCaritas();
+     return staged;
    }
    return regroup();
  }).then(out=>{
@@ -1431,7 +1432,7 @@ function finishRetreat(){
    // remains sufficient to retry.
    const shion=window.TarotStage?.getState?.().actors?.shion;
    const line=window.TarotHoshisunaCollision?.APPROACH_LINE;
-   if(sceneReady()&&line&&shion&&shion.y<=line.y+8&&distanceToCaritas()<=REARM_RADIUS)offerAgain();
+   if(sceneReady()&&line&&shion&&shion.y<=line.y+8&&distanceToCaritas()<=REARM_RADIUS)offerAgain(true);
  },1300);
  });
 }
