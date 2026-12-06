@@ -99,6 +99,14 @@
     receivingRuntime:"real Caritas map farewell and shared cave trigger / ending sequence",
     expectedFirstRuntimeState:"ordinary encounter preview, rescue unfinished; ending cannot start before real completion",
     durableWritePolicy:"FORBIDDEN for production Progress; ending receipt held in page memory only"});
+  register("hoshisuna-ending-only", {event:"hoshisuna-demo-ending",segment:"cave-demo-ending",map:"hoshisuna",spawn:"isolated ending entry (no map traversal)",
+    temporaryState:Object.freeze({caritasRescued:true,companion:"joined_with_shion",fixture:true}),
+    requiredRuntime:Object.freeze(["hoshisuna-ending-dev.html","hoshisuna-ending-dev.js","hoshisuna-demo-ending.js","hoshisuna-demo-ending.css","shared-dialogue.js","shared-dialogue.css"]),
+    entryAction:"hoshisuna-ending-dev.html?dev=hoshisuna-ending-only; explicit start button",
+    emittedSignal:"tarot-breaker:demo-ending-start",
+    receivingRuntime:"real TarotHoshisunaDemoEnding.start with injected page-memory receipt",
+    expectedFirstRuntimeState:"registered isolated fixture; real stop, dark, card and dialogue sequence",
+    durableWritePolicy:"FORBIDDEN; no production Progress, map runtime or storage loaded"});
   Object.freeze(definitions);
   function get(id) { return Object.prototype.hasOwnProperty.call(definitions, id) ? definitions[id] : null; }
   function list() { return Object.values(definitions); }
@@ -110,6 +118,7 @@
         p.get("preview")==="encounter"&&p.getAll("battle").length===1&&p.get("battle")==="tactical"&&
         !p.has("from")&&!p.has("entry")&&!p.has("editor")?get("hoshisuna-encounter-ending"):null;
     }
+    if(dev==="hoshisuna-ending-only")return [...p.keys()].length===1?get(dev):null;
     return get(dev);
   }
   return Object.freeze({definitions, get, list, resolve, isDevRequest});

@@ -40,12 +40,15 @@ test("first view follows exact durations, waits for two taps, cracks once and ca
   assert.equal(h.elapsed,7200);assert.equal(h.seq.phase,"line1");assert.equal(h.jobs.size,0);
   assert(h.seq.tap());assert.equal(h.seq.phase,"line2");assert(h.seq.tap());assert.equal(h.seq.phase,"zoom");assert.equal(h.cues,1);h.next();assert.equal(h.seq.phase,"crack");
   assert(!h.seq.tap());assert(!h.seq.skip());h.next();h.next();h.next();
-  assert.equal(h.elapsed,13100);assert.equal(h.seq.phase,"story");assert(!h.seq.tap());assert(!h.seq.skip());
-  h.next();assert.equal(h.seq.phase,"storyFade");assert.equal(h.elapsed,16100);
-  h.next();assert.equal(h.seq.phase,"art");assert.equal(h.elapsed,16600);assert(!h.seq.tap());
-  h.next();assert.equal(h.elapsed,18100);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
-  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","zoom","crack","linger","black","story","storyFade","art","end"]);
-  assert.equal(E.TIME.story,3000);assert.equal(E.TIME.storyFade,500);assert.equal(E.TIME.art,1500);assert.equal(E.TIME.end,700);
+  assert.equal(h.elapsed,13100);assert.equal(h.seq.phase,"storyIntro");assert(!h.seq.tap());assert(!h.seq.skip());
+  h.next();assert.equal(h.seq.phase,"story");assert.equal(h.elapsed,13600);
+  h.next();assert.equal(h.seq.phase,"arrange");assert.equal(h.elapsed,16100);
+  h.next();assert.equal(h.seq.phase,"art");assert.equal(h.elapsed,16900);assert(!h.seq.tap());
+  h.next();assert.equal(h.seq.phase,"logo");assert.equal(h.elapsed,18400);
+  h.next();assert.equal(h.seq.phase,"actions");assert.equal(h.elapsed,19400);assert(!h.seq.tap());
+  h.next();assert.equal(h.elapsed,20100);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
+  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","zoom","crack","linger","black","storyIntro","story","arrange","art","logo","actions","end"]);
+  assert.equal(E.TIME.storyIntro+E.TIME.story,3000);assert.equal(E.TIME.arrange,800);assert.equal(E.TIME.art,1500);assert.equal(E.TIME.logo,1000);assert.equal(E.TIME.actions,700);
 });
 test("repeat skip is opt-in, cancels all pending steps and cannot duplicate the cue",()=>{
   const h=sequence();assert(h.seq.start(true));h.next();assert(h.seq.skip());assert.equal(h.seq.phase,"end");
@@ -160,23 +163,55 @@ test("repeat skip during pre-crack zoom cancels delayed sound and pending reveal
 });
 
 
-test("ending uses the exact main key visual with separate story and non-overlapping actions",()=>{
-  const asset=fs.readFileSync("assets/events/hoshisuna/ending/demo-keyvisual.webp");
-  assert.equal(require("node:crypto").createHash("sha1").update("blob "+asset.length+"\0").update(asset).digest("hex"),"8593b3af41e24d590838a256fb86d3e20679f70f");
+// Owner superseded the key-visual ending: preserve the file, use the exact official logo and cracked Chariot.
+test("ending retains official assets and separates story, card, logo and safe actions",()=>{
+  const digest=path=>{const asset=fs.readFileSync(path);return require("node:crypto").createHash("sha1").update("blob "+asset.length+"\0").update(asset).digest("hex");};
+  assert.equal(digest("assets/events/hoshisuna/ending/demo-keyvisual.webp"),"8593b3af41e24d590838a256fb86d3e20679f70f");
+  assert.equal(digest("assets/ui/title/tarot-breaker-logo.webp"),"bee86a371dffee7f05aa29a96cd8e9074849a01f");
   const ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8"),css=fs.readFileSync("hoshisuna-demo-ending.css","utf8");
-  assert.match(ui,/load\(KEYVISUAL\)\.catch/);assert.match(ui,/Promise\.all\(\[load\(FRONT\),load\(BACK\),load\(CRACK\)\]\)/);
-  assert.match(ui,/class="hde-story" hidden><h1>この先の物語は、<br>まだ開かれていない。/);
-  assert.match(ui,/class="hde-art"><img class="hde-keyvisual"/);assert.match(ui,/class="hde-actions" hidden/);
-  assert.match(ui,/actions\.hidden=phase!=="end"/);assert.match(ui,/final\.hidden=phase!=="art"&&phase!=="end"/);
-  assert.match(ui,/art\.addEventListener\("error",artFallback/);
-  assert.match(css,/grid-template-rows:minmax\(0,1fr\) 140px/);
-  assert.match(css,/\.hde-keyvisual\{[^}]*object-fit:contain/);
-  assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(180px,38%\)/);
+  assert.match(ui,/load\(LOGO\)\.catch/);assert.match(ui,/Promise\.all\(\[load\(FRONT\),load\(BACK\),load\(CRACK\)\]\)/);
+  assert.doesNotMatch(ui,/demo-keyvisual\.webp/);
+  assert.match(ui,/class="hde-story" tabindex="-1">この先の物語は、<br>まだ開かれていない。/);
+  assert.match(ui,/class="hde-ending-front"[^>]*FRONT/);assert.match(ui,/class="hde-ending-crack"[^>]*CRACK/);
+  assert.match(ui,/class="hde-logo-image"[^>]*LOGO/);assert.match(ui,/class="hde-actions" inert/);
+  assert.match(ui,/actions\.inert=!usable/);assert.match(ui,/title\.disabled=!usable/);assert.match(ui,/site\.removeAttribute\("href"\)/);
+  assert.match(ui,/fallback\(logoImage/);assert.match(ui,/リュミエールの間へ/);
+  assert.match(css,/grid-template-rows:var\(--hde-header\) minmax\(0,1fr\)/);
+  assert.match(css,/\.hde-ending-front\{[^}]*brightness\(\.76\)/);
+  assert.match(css,/\.hde-ending-crack\{[^}]*brightness\(1\.55\)/);
+  assert.match(css,/min-height:44px/);assert.match(css,/env\(safe-area-inset-bottom\) \+ 24px/);
 });
 test("repeat skip from each newly introduced ending phase goes straight to usable end once",()=>{
-  for(const phase of ["black","story","storyFade","art"]){
+  for(const phase of ["black","storyIntro","story","arrange","art","logo","actions"]){
     const h=sequence();h.seq.start(true);for(let i=0;i<5;i++)h.next();h.seq.tap();h.seq.tap();
     while(h.seq.phase!==phase)h.next();
     assert(h.seq.skip());assert.equal(h.seq.phase,"end");assert.equal(h.jobs.size,0);assert.equal(h.cues,1);assert(!h.seq.skip());
+  }
+});
+
+test("first story tap advances only after reveal and cancels the pending timer",()=>{
+  const h=sequence();h.seq.start(false);for(let i=0;i<5;i++)h.next();h.seq.tap();h.seq.tap();
+  while(h.seq.phase!=="storyIntro")h.next();
+  assert(!h.seq.tap());h.next();assert.equal(h.seq.phase,"story");assert.equal(h.jobs.size,1);
+  assert(h.seq.tap());assert.equal(h.seq.phase,"arrange");assert.equal(h.jobs.size,1);assert(!h.seq.tap());
+  while(h.seq.phase!=="end")h.next();
+  assert.equal(h.jobs.size,0);assert.equal(h.cues,1);assert(!h.seq.skip());
+});
+test("ending-only fixture is strict and invokes the real runtime with page-memory receipt",async()=>{
+  const cp=require("../dev-checkpoints.js"),q="?dev=hoshisuna-ending-only";
+  const fixture=cp.resolve(q);assert.equal(fixture.id,"hoshisuna-ending-only");assert.equal(fixture.temporaryState.caritasRescued,true);
+  for(const path of fixture.requiredRuntime)assert(fs.existsSync(path),path);
+  for(const suffix of ["&entry=continue","&from=garden","&dev=hoshisuna-ending-only","&preview=encounter","&x=1"])assert.equal(cp.resolve(q+suffix),null);
+  const html=fs.readFileSync("hoshisuna-ending-dev.html","utf8"),code=fs.readFileSync("hoshisuna-ending-dev.js","utf8");
+  assert.doesNotMatch(html+code,/localStorage|sessionStorage|progress\.js|hoshisuna-main-game\.js|caritas-battle-event\.js/);
+  assert.match(html,/hoshisuna-demo-ending\.js/);assert.match(html,/shared-dialogue\.js/);
+  for(const search of [q,q+"&entry=continue",""]){
+    const callbacks={},nodes={"ending-dev-status":{},"ending-dev-entry":{style:{}},"ending-dev-start":{disabled:true,addEventListener:(key,cb)=>callbacks[key]=cb}};
+    let calls=0;
+    const window={TarotDevCheckpoints:cp,TarotDialogueUI:{create(){}},TarotHoshisunaDemoEnding:{preload:async()=>true,createPreviewRecorder:E.createPreviewRecorder,start({record,lock}){calls++;assert.deepEqual(record(),{ok:true,repeat:false});lock();return true;}}};
+    vm.runInNewContext(code,{window,location:{pathname:"/hoshisuna-ending-dev.html",search},document:{getElementById:id=>nodes[id]}});
+    await Promise.resolve();await Promise.resolve();
+    if(search===q){assert.equal(nodes["ending-dev-start"].disabled,false);callbacks.click();assert.equal(calls,1);assert(nodes["ending-dev-entry"].hidden);}
+    else{assert.equal(nodes["ending-dev-start"].disabled,true);assert.equal(calls,0);}
   }
 });

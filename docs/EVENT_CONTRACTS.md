@@ -126,3 +126,9 @@ Current Draft candidate **does** load `garden-east-passage.js` from Garden `inde
 - Entry: `hoshisuna-main.html?dev=hoshisuna&battle=tactical&preview=encounter&camera=a02`.
 - The actual Caritas encounter and farewell must finish; the existing `caritas-departed` marker, completed encounter state, unlocked controls and real northbound cave crossing are required. No fabricated rescue or UI-only simulation.
 - Both entry modes run the same cave trigger, movement lock, card sequence, canonical dialogue and final links. Only the receipt backend differs: the preview holds its receipt in page memory; production retains the existing Progress checkpoint and Continue behavior. Reload restarts the encounter preview. No production Progress writes from the preview, no production route/trigger changes, no registration of a Device PASS by automation.
+
+
+## Cave demo ending — isolated ending-only developer checkpoint
+- Registry: `hoshisuna-ending-only` (same event/segment, NOT TESTED). Exact entry: `hoshisuna-ending-dev.html?dev=hoshisuna-ending-only`.
+- This explicit isolated fixture starts at the real ending runtime boundary with a frozen temporary rescued prerequisite. It does not certify rescue or cave crossing; the existing encounter checkpoint remains the integration route. It calls the same `TarotHoshisunaDemoEnding.start` and shared dialogue with a page-memory receipt; it does not load map, Progress or battle scripts. Invalid/mixed query is rejected. Reload discards the receipt.
+- Final art: existing cracked Chariot and official title logo; story text retained, action controls enabled only after reveal. No change to production cave gate or storage ownership. No inferred device PASS.

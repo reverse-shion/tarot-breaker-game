@@ -8,7 +8,7 @@
   }
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
   "use strict";
-  const TIME=Object.freeze({stop:500,dark:2000,back:1500,flip:1200,hold:2000,zoom:600,crack:800,linger:2500,black:2000,story:3000,storyFade:500,art:1500,end:700});
+  const TIME=Object.freeze({stop:500,dark:2000,back:1500,flip:1200,hold:2000,zoom:600,crack:800,linger:2500,black:2000,storyIntro:500,story:2500,arrange:800,art:1500,logo:1000,actions:700,end:0});
   const SPAWN=Object.freeze({player:Object.freeze({x:1025,y:294}),companion:Object.freeze({x:1051,y:344}),direction:"up"});
   const MOUTH=Object.freeze({y:222,left:985,right:1060});
   const ZONE=Object.freeze({left:970,right:1088,top:185,bottom:310});
@@ -41,7 +41,7 @@
     };
   }
 
-  // Explicit state machine: only dialogue taps advance, repeat-only skip cancels timers.
+  // Dialogue taps and fully revealed story text advance; repeat-only skip cancels timers.
   function createSequence({schedule,cancel,render,crackCue}){
     let phase="idle",timer=null,repeat=false,cancelCue=null;
     function clear(){if(timer!==null){cancel(timer);timer=null;}}
@@ -49,7 +49,8 @@
     function after(next,delay){timer=schedule(()=>{timer=null;next();},delay);}
     function timed(name,next){show(name);after(next,TIME[name]);}
     function end(){clear();if(phase==="zoom"){try{cancelCue?.();}catch(_){}}cancelCue=null;show("end");}
-    function story(){timed("story",()=>timed("storyFade",()=>timed("art",end)));}
+    function arrange(){clear();timed("arrange",()=>timed("art",()=>timed("logo",()=>timed("actions",end))));}
+    function story(){timed("storyIntro",()=>timed("story",arrange));}
     function crack(){show("crack");cancelCue=null;after(()=>timed("linger",()=>timed("black",story)),TIME.crack);}
     function zoom(){show("zoom");try{cancelCue=crackCue(TIME.zoom);}catch(_){}after(crack,TIME.zoom);}
     function start(again){
@@ -61,6 +62,7 @@
     function tap(){
       if(phase==="line1"){show("line2");return true;}
       if(phase==="line2"){zoom();return true;}
+      if(phase==="story"){arrange();return true;}
       return false;
     }
     function skip(){if(!repeat||phase==="idle"||phase==="end")return false;end();return true;}
@@ -70,7 +72,7 @@
   const FRONT="./assets/tarot/major/07-the-chariot.webp";
   const BACK="./assets/tarot/backs/tarot-card-back.webp";
   const CRACK="./assets/events/hoshisuna/ending/chariot-compass-crack.webp";
-  const KEYVISUAL="./assets/events/hoshisuna/ending/demo-keyvisual.webp";
+  const LOGO="./assets/ui/title/tarot-breaker-logo.webp";
   const SITE="https://reverse-shion.github.io/lumiere-gate.html";
   let loading=null,imagesReady=false,active=false;
   function preload(){
@@ -80,7 +82,7 @@
       img.onerror=()=>reject(Error(src));img.src=src;
     });
     // Optional art must never prevent the already-authorized story ending.
-    load(KEYVISUAL).catch(error=>console.warn("[Demo ending] key visual unavailable",error));
+    load(LOGO).catch(error=>console.warn("[Demo ending] logo unavailable",error));
     loading=Promise.all([load(FRONT),load(BACK),load(CRACK)]).then(()=>{imagesReady=true;return true;}).catch(error=>{
       console.warn("[Demo ending] card asset unavailable",error);
       loading=null;return false;
@@ -122,17 +124,22 @@
 
       '<button type="button" class="hde-skip" hidden>演出をスキップ</button>'+
       '<div class="hde-curtain" aria-hidden="true"></div>'+
-      '<div class="hde-story" hidden><h1>この先の物語は、<br>まだ開かれていない。</h1></div>'+
-      '<div class="hde-final" hidden><div class="hde-art"><img class="hde-keyvisual" alt="TAROT BREAKER — シオンとシオリエル" src="'+KEYVISUAL+'"><div class="hde-art-fallback" hidden>TAROT BREAKER</div></div>'+
-      '<div class="hde-actions" hidden><p>体験版はここまで</p><a class="hde-site" href="'+SITE+'" target="_blank" rel="noopener noreferrer">公式サイトへ</a><button class="hde-title" type="button">タイトルへ</button></div></div>';
+      '<div class="hde-final" hidden><h1 class="hde-story" tabindex="-1">この先の物語は、<br>まだ開かれていない。</h1>'+
+      '<div class="hde-ending-art" aria-hidden="true"><div class="hde-ending-card"><img class="hde-ending-front" alt="" src="'+FRONT+'"><img class="hde-ending-crack" alt="" src="'+CRACK+'"></div></div>'+
+      '<div class="hde-ending-logo" aria-hidden="true"><img class="hde-logo-image" alt="TAROT BREAKER" src="'+LOGO+'"><span class="hde-logo-fallback" hidden>TAROT BREAKER</span></div>'+
+      '<div class="hde-actions" inert aria-hidden="true"><p>体験版はここまで</p><button class="hde-title" type="button" disabled>タイトルへ</button><a class="hde-site" tabindex="-1" aria-disabled="true" target="_blank" rel="noopener noreferrer">リュミエールの間へ</a></div></div>';
     document.body.append(el);
     for(const [key,value] of Object.entries(TIME))el.style.setProperty("--hde-"+key,value+"ms");
     const dialogue=window.TarotDialogueUI.create({mount:el,ids:{layer:"hde-shared-dialogue",advance:"hde-dialogue-advance",speaker:"hde-dialogue-speaker",text:"hde-dialogue-text"}});
     const skip=el.querySelector(".hde-skip"),final=el.querySelector(".hde-final"),title=el.querySelector(".hde-title");
-    const storyText=el.querySelector(".hde-story"),actions=el.querySelector(".hde-actions"),art=el.querySelector(".hde-keyvisual");
-    const artFallback=()=>{art.hidden=true;el.querySelector(".hde-art-fallback").hidden=false;};
-    art.addEventListener("error",artFallback,{once:true});
-    if(art.complete&&!art.naturalWidth)artFallback();
+    const storyText=el.querySelector(".hde-story"),actions=el.querySelector(".hde-actions"),site=el.querySelector(".hde-site");
+    const art=el.querySelector(".hde-ending-art"),logo=el.querySelector(".hde-ending-logo");
+    const front=el.querySelector(".hde-ending-front"),crackImage=el.querySelector(".hde-ending-crack"),logoImage=el.querySelector(".hde-logo-image");
+    function fallback(img,onError){img.addEventListener("error",onError,{once:true});if(img.complete&&!img.naturalWidth)onError();}
+    fallback(front,()=>{el.querySelector(".hde-ending-card").hidden=true;});
+    fallback(crackImage,()=>{crackImage.hidden=true;});
+    fallback(logoImage,()=>{logoImage.hidden=true;el.querySelector(".hde-logo-fallback").hidden=false;});
+    const postStory=["storyIntro","story","arrange","art","logo","actions","end"];
     const sequence=createSequence({schedule:(fn,ms)=>setTimeout(fn,ms),cancel:id=>clearTimeout(id),crackCue:playCrack,
       render(phase,repeat){
         el.dataset.phase=phase;
@@ -140,14 +147,31 @@
         if(speaking){dialogue.show({speaker:"シオン",actor:"shion",text:phase==="line1"?"オレはこのまま進む。":"少しだけ不安はあるが、きっと大丈夫"});}
         else {dialogue.hide();}
         skip.hidden=!repeat||phase==="end";
-        storyText.hidden=phase!=="story"&&phase!=="storyFade";
-        final.hidden=phase!=="art"&&phase!=="end";
-        actions.hidden=phase!=="end";
-        if(phase==="end"){title.focus({preventScroll:true});}
+        final.hidden=!postStory.includes(phase);
+        const usable=phase==="end";
+        art.setAttribute("aria-hidden",String(!["art","logo","actions","end"].includes(phase)));
+        logo.setAttribute("aria-hidden",String(!["logo","actions","end"].includes(phase)));
+        actions.inert=!usable;
+        actions.toggleAttribute("inert",!usable);
+        actions.setAttribute("aria-hidden",String(!usable));
+        title.disabled=!usable;
+        site.tabIndex=usable?0:-1;
+        site.setAttribute("aria-disabled",String(!usable));
+        if(usable){site.href=SITE;title.focus({preventScroll:true});}
+        else site.removeAttribute("href");
+        if(phase==="story"){storyText.tabIndex=0;storyText.focus({preventScroll:true});}
+        else storyText.tabIndex=-1;
       }});
     dialogue.setAdvanceHandler(()=>sequence.tap());
-    skip.addEventListener("click",()=>sequence.skip());
-    title.addEventListener("click",()=>location.replace("./index.html"),{once:true});
+    skip.addEventListener("click",event=>{event.stopPropagation();sequence.skip();});
+    function advanceStory(event){
+      if(sequence.phase!=="story")return;
+      event.preventDefault();event.stopPropagation();sequence.tap();
+    }
+    final.addEventListener("click",advanceStory);
+    storyText.addEventListener("keydown",event=>{if(!event.repeat&&["Enter"," ","Spacebar"].includes(event.key))advanceStory(event);});
+    title.addEventListener("click",event=>{if(sequence.phase==="end")location.replace("./index.html");else event.preventDefault();});
+    site.addEventListener("click",event=>{if(sequence.phase!=="end")event.preventDefault();});
     // The site link opens only on explicit activation, in another browsing context.
     // This page and its final overlay stay intact on return.
     window.dispatchEvent(new CustomEvent("tarot-breaker:demo-ending-start"));
