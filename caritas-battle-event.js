@@ -1422,7 +1422,17 @@ function finishRetreat(){
  battle=C.newGame();visualBattle=null;modalIndex=-1;committing=false;deliveryMethod=null;aiPanelOpen=false;
  story="idle";busy=false;armed=false;noticed=true;unlock();
  // Re-offer the *inspection choice* shortly after withdrawal, never auto-restart battle.
- setTimeout(()=>{if(story==="idle"&&!done){armed=true;if(usesApproachLine){if(sceneReady())offerAgain();}else tick();}},1300);
+ setTimeout(()=>{
+   if(story!=="idle"||done)return;
+   armed=true;
+   if(!usesApproachLine){tick();return;}
+   // A player who has already walked away must not be pulled back into the
+   // choice by the defeat retry timer. The next real northbound crossing
+   // remains sufficient to retry.
+   const shion=window.TarotStage?.getState?.().actors?.shion;
+   const line=window.TarotHoshisunaCollision?.APPROACH_LINE;
+   if(sceneReady()&&line&&shion&&shion.y<=line.y+8&&distanceToCaritas()<=REARM_RADIUS)offerAgain();
+ },1300);
  });
 }
 function finish(){

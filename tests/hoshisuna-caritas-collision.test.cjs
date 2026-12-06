@@ -82,3 +82,16 @@ test('live movement gates before player position commit; normal event request is
  assert.match(event,/if\(story!=="idle"\|\|done\|\|!sceneReady\(\)\|\|usesApproachLine\)return;/);
  assert.match(event,/function leave\(\)[\s\S]*?armed=false;busy=false;story="idle";unlock\(\)/);
 });
+
+test('defeat retry timer cannot reopen the choice after the player retreats away from the approach',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(path.join(__dirname,'../caritas-battle-event.js'),'utf8');
+ const match=source.match(/setTimeout\(\(\)=>\{\s*if\(story!=="idle"\|\|done\)return;\s*armed=true;[\s\S]*?\},1300\);/);
+ assert.ok(match);
+ for(const [y,expected] of [[360,1],[368,1],[369,0],[500,0]]){
+   let offered=0;
+   const ctx={story:"idle",done:false,armed:false,usesApproachLine:true,window:{TarotStage:{getState:()=>({actors:{shion:{x:1110,y}}})},TarotHoshisunaCollision:{APPROACH_LINE:{y:360}}},sceneReady:()=>true,distanceToCaritas:()=>90,REARM_RADIUS:145,offerAgain:()=>offered++,setTimeout:cb=>cb()};
+   vm.runInNewContext(match[0],ctx);
+   assert.equal(offered,expected);assert.equal(ctx.armed,true);
+ }
+});
