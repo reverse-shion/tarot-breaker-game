@@ -1,0 +1,45 @@
+name: Caritas encounter integration smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/caritas-encounter-browser.yml'
+      - 'tests/browser/caritas-encounter.cjs'
+permissions:
+  contents: read
+jobs:
+  encounter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin approved runtime and separate QA harness
+        run: |
+          cp tests/browser/caritas-encounter.cjs "$RUNNER_TEMP/caritas-encounter.cjs"
+          git checkout --detach 8412b8a855de355fa26232b2fdd77e89d9f1df0c
+          test "$(git rev-parse HEAD)" = "8412b8a855de355fa26232b2fdd77e89d9f1df0c"
+          git rev-parse HEAD
+      - name: Install isolated Chromium QA tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Play actual encounter through touch input
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >"$RUNNER_TEMP/tb-http.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node "$RUNNER_TEMP/caritas-encounter.cjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: caritas-encounter-evidence
+          path: |
+            caritas-*.png
+            ${{ runner.temp }}/tb-http.log
+          if-no-files-found: ignore
