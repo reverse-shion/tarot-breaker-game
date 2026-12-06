@@ -19,7 +19,7 @@
   button.addEventListener("click",()=>{
     if(button.disabled)return;
     button.disabled=true;
-    const started=api.start({record,lock:()=>{entry.hidden=true;entry.style.display="none";}});
+    const started=api.start({record,showBlessing:new URLSearchParams(location.search).get("blessing")!=="off",lock:()=>{entry.hidden=true;entry.style.display="none";}});
     if(!started){status.textContent="開始できませんでした。再読み込みしてください。";}
   });
   ready();

@@ -31,7 +31,7 @@ test("ordinary approach fires once; restored cave approach requires actual exit 
 });
 function sequence(){
   const phases=[],jobs=new Map();let id=0,cues=0,elapsed=0;
-  const seq=E.createSequence({schedule:(fn,ms)=>{jobs.set(++id,{fn,ms});return id;},cancel:key=>jobs.delete(key),render:(p,r)=>phases.push([p,r]),crackCue:()=>cues++});
+  const seq=E.createSequence({schedule:(fn,ms)=>{jobs.set(++id,{fn,ms});return id;},cancel:key=>jobs.delete(key),render:(p,r,s)=>phases.push([p,r,s]),crackCue:()=>cues++});
   return {seq,phases,jobs,get cues(){return cues;},get elapsed(){return elapsed;},next(){const [k,v]=jobs.entries().next().value;jobs.delete(k);elapsed+=v.ms;v.fn();}};
 }
 test("first view follows exact durations, waits for two taps, cracks once and cannot skip",()=>{
@@ -41,19 +41,21 @@ test("first view follows exact durations, waits for two taps, cracks once and ca
   assert(h.seq.tap());assert.equal(h.seq.phase,"line2");assert(h.seq.tap());assert.equal(h.seq.phase,"zoom");assert.equal(h.cues,1);h.next();assert.equal(h.seq.phase,"crack");
   assert(!h.seq.tap());assert(!h.seq.skip());h.next();h.next();h.next();
   assert.equal(h.elapsed,13100);assert.equal(h.seq.phase,"storyIntro");assert(!h.seq.tap());assert(!h.seq.skip());
-  h.next();assert.equal(h.seq.phase,"story");assert.equal(h.elapsed,13600);
-  h.next();assert.equal(h.seq.phase,"arrange");assert.equal(h.elapsed,16100);
-  h.next();assert.equal(h.seq.phase,"art");assert.equal(h.elapsed,16900);assert(!h.seq.tap());
-  h.next();assert.equal(h.seq.phase,"logo");assert.equal(h.elapsed,18400);
-  h.next();assert.equal(h.seq.phase,"actions");assert.equal(h.elapsed,19400);assert(!h.seq.tap());
-  h.next();assert.equal(h.elapsed,20100);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
-  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","zoom","crack","linger","black","storyIntro","story","arrange","art","logo","actions","end"]);
-  assert.equal(E.TIME.storyIntro+E.TIME.story,3000);assert.equal(E.TIME.arrange,800);assert.equal(E.TIME.art,1500);assert.equal(E.TIME.logo,1000);assert.equal(E.TIME.actions,700);
+  h.next();assert.equal(h.seq.phase,"story");assert.equal(h.elapsed,14600);
+  h.next();assert.equal(h.seq.phase,"storyOut");assert.equal(h.elapsed,17600);
+  h.next();assert.equal(h.seq.phase,"pause");assert.equal(h.elapsed,18600);
+  h.next();assert.equal(h.seq.phase,"art");assert.equal(h.elapsed,19600);
+  h.next();assert.equal(h.seq.phase,"blessing");assert.equal(h.elapsed,21400);
+  h.next();assert.equal(h.seq.phase,"logo");assert.equal(h.elapsed,22900);
+  h.next();assert.equal(h.seq.phase,"actions");assert.equal(h.elapsed,23900);
+  h.next();assert.equal(h.seq.phase,"end");assert.equal(h.elapsed,24600);assert.equal(h.cues,1);
+  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","zoom","crack","linger","black","storyIntro","story","storyOut","pause","art","blessing","logo","actions","end"]);
+  assert.equal(E.TIME.storyIntro,1500);assert.equal(E.TIME.story,3000);assert.equal(E.TIME.storyOut,1000);assert.equal(E.TIME.pause,1000);assert.equal(E.TIME.art,1800);assert.equal(E.TIME.blessing,1500);assert.equal(E.TIME.logo,1000);assert.equal(E.TIME.actions,700);assert.equal(E.TIME.guard,300);
 });
 test("repeat skip is opt-in, cancels all pending steps and cannot duplicate the cue",()=>{
-  const h=sequence();assert(h.seq.start(true));h.next();assert(h.seq.skip());assert.equal(h.seq.phase,"end");
+  const h=sequence();assert(h.seq.start(true));h.next();assert(h.seq.skip());assert.equal(h.seq.phase,"guard");assert.equal(h.jobs.size,1);assert(!h.seq.tap());assert(!h.seq.skip());h.next();assert.equal(h.seq.phase,"end");
   assert.equal(h.jobs.size,0);assert.equal(h.cues,0);assert(!h.seq.tap());assert(!h.seq.skip());
-  const h2=sequence();h2.seq.start(true);for(let i=0;i<5;i++)h2.next();h2.seq.tap();h2.seq.tap();assert(h2.seq.skip());assert.equal(h2.cues,1);assert.equal(h2.jobs.size,0);
+  const h2=sequence();h2.seq.start(true);for(let i=0;i<5;i++)h2.next();h2.seq.tap();h2.seq.tap();assert(h2.seq.skip());assert.equal(h2.seq.phase,"guard");h2.next();assert.equal(h2.seq.phase,"end");assert.equal(h2.cues,1);assert.equal(h2.jobs.size,0);
 });
 test("ending checkpoint cannot be recorded before rescue, never alters existing history, is repeatable and resets only on New Game",()=>{
   const storage=memory(state(false)),p=Core.createProgress({storage});p.load();
@@ -159,7 +161,7 @@ test("repeat skip during pre-crack zoom cancels delayed sound and pending reveal
   const seq=E.createSequence({schedule:(fn,ms)=>{jobs.set(++nextId,fn);return nextId;},cancel:id=>jobs.delete(id),render:()=>{},crackCue:ms=>{cues++;delay=ms;return ()=>cancelled++;}});
   seq.start(true);for(let i=0;i<5;i++){const [id,fn]=jobs.entries().next().value;jobs.delete(id);fn();}
   seq.tap();seq.tap();assert.equal(seq.phase,"zoom");assert.equal(delay,600);assert.equal(cues,1);assert(seq.skip());
-  assert.equal(seq.phase,"end");assert.equal(jobs.size,0);assert.equal(cancelled,1);
+  assert.equal(seq.phase,"guard");assert.equal(jobs.size,1);assert.equal(cancelled,1);assert(!seq.skip());const [id,fn]=jobs.entries().next().value;jobs.delete(id);fn();assert.equal(seq.phase,"end");assert.equal(jobs.size,0);
 });
 
 
@@ -176,16 +178,16 @@ test("ending retains official assets and separates story, card, logo and safe ac
   assert.match(ui,/class="hde-logo-image"[^>]*LOGO/);assert.match(ui,/class="hde-actions" inert/);
   assert.match(ui,/actions\.inert=!usable/);assert.match(ui,/title\.disabled=!usable/);assert.match(ui,/site\.removeAttribute\("href"\)/);
   assert.match(ui,/fallback\(logoImage/);assert.match(ui,/リュミエールの間へ/);
-  assert.match(css,/grid-template-rows:var\(--hde-header\) minmax\(0,1fr\)/);
+  assert.match(css,/grid-template-rows:minmax\(0,1fr\) 22px/);assert.match(css,/max-height:36\.4svh/);assert.doesNotMatch(ui,/体験版はここまで/);assert.equal(E.BLESSING,"その選択に星の導きがあらんことを");
   assert.match(css,/\.hde-ending-front\{[^}]*brightness\(\.76\)/);
   assert.match(css,/\.hde-ending-crack\{[^}]*brightness\(1\.55\)/);
   assert.match(css,/min-height:44px/);assert.match(css,/env\(safe-area-inset-bottom\) \+ 24px/);
 });
 test("repeat skip from each newly introduced ending phase goes straight to usable end once",()=>{
-  for(const phase of ["black","storyIntro","story","arrange","art","logo","actions"]){
+  for(const phase of ["black","storyIntro","story","storyOut","pause","art","blessing","logo","actions"]){
     const h=sequence();h.seq.start(true);for(let i=0;i<5;i++)h.next();h.seq.tap();h.seq.tap();
     while(h.seq.phase!==phase)h.next();
-    assert(h.seq.skip());assert.equal(h.seq.phase,"end");assert.equal(h.jobs.size,0);assert.equal(h.cues,1);assert(!h.seq.skip());
+    assert(h.seq.skip());assert.equal(h.seq.phase,"guard");assert.equal(h.phases.at(-1)[2],true);assert.equal(h.jobs.size,1);h.next();assert.equal(h.seq.phase,"end");assert.equal(h.jobs.size,0);assert.equal(h.cues,1);assert(!h.seq.skip());
   }
 });
 
@@ -193,7 +195,7 @@ test("first story tap advances only after reveal and cancels the pending timer",
   const h=sequence();h.seq.start(false);for(let i=0;i<5;i++)h.next();h.seq.tap();h.seq.tap();
   while(h.seq.phase!=="storyIntro")h.next();
   assert(!h.seq.tap());h.next();assert.equal(h.seq.phase,"story");assert.equal(h.jobs.size,1);
-  assert(h.seq.tap());assert.equal(h.seq.phase,"arrange");assert.equal(h.jobs.size,1);assert(!h.seq.tap());
+  assert(h.seq.tap());assert.equal(h.seq.phase,"guard");assert.equal(h.phases.at(-1)[2],false);assert.equal(h.jobs.size,1);assert(!h.seq.tap());assert.equal([...h.jobs.values()][0].ms,300);
   while(h.seq.phase!=="end")h.next();
   assert.equal(h.jobs.size,0);assert.equal(h.cues,1);assert(!h.seq.skip());
 });
@@ -205,14 +207,26 @@ test("ending-only fixture is strict and invokes the real runtime with page-memor
   const html=fs.readFileSync("hoshisuna-ending-dev.html","utf8"),code=fs.readFileSync("hoshisuna-ending-dev.js","utf8");
   assert.doesNotMatch(html+code,/localStorage|sessionStorage|progress\.js|hoshisuna-main-game\.js|caritas-battle-event\.js/);
   assert.match(html,/hoshisuna-demo-ending\.js/);assert.match(html,/shared-dialogue\.js/);
-  for(const search of [q,q+"&entry=continue",""]){
+  for(const search of [q,q+"&blessing=off",q+"&utm_source=chatgpt.com",q+"&blessing=off&utm_source=chatgpt.com",q+"&entry=continue",""]){
     const callbacks={},nodes={"ending-dev-status":{},"ending-dev-entry":{style:{}},"ending-dev-start":{disabled:true,addEventListener:(key,cb)=>callbacks[key]=cb}};
     let calls=0;
-    const window={TarotDevCheckpoints:cp,TarotDialogueUI:{create(){}},TarotHoshisunaDemoEnding:{preload:async()=>true,createPreviewRecorder:E.createPreviewRecorder,start({record,lock}){calls++;assert.deepEqual(record(),{ok:true,repeat:false});lock();return true;}}};
-    vm.runInNewContext(code,{window,location:{pathname:"/hoshisuna-ending-dev.html",search},document:{getElementById:id=>nodes[id]}});
+    const window={TarotDevCheckpoints:cp,TarotDialogueUI:{create(){}},TarotHoshisunaDemoEnding:{preload:async()=>true,createPreviewRecorder:E.createPreviewRecorder,start({record,lock,showBlessing}){calls++;assert.equal(showBlessing,!search.includes("blessing=off"));assert.deepEqual(record(),{ok:true,repeat:false});lock();return true;}}};
+    vm.runInNewContext(code,{window,URLSearchParams,location:{pathname:"/hoshisuna-ending-dev.html",search},document:{getElementById:id=>nodes[id]}});
     // VM promises can settle after two host microtasks; wait for the full event-loop turn.
     await new Promise(setImmediate);
-    if(search===q){assert.equal(nodes["ending-dev-start"].disabled,false);callbacks.click();assert.equal(calls,1);assert(nodes["ending-dev-entry"].hidden);}
+    if(cp.resolve(search)?.id==="hoshisuna-ending-only"){assert.equal(nodes["ending-dev-start"].disabled,false);callbacks.click();assert.equal(calls,1);assert(nodes["ending-dev-entry"].hidden);}
     else{assert.equal(nodes["ending-dev-start"].disabled,true);assert.equal(calls,0);}
   }
+});
+
+
+test("only approved isolated fixture comparison and tracking are accepted, with no mixed or duplicate entry",()=>{
+  const cp=require("../dev-checkpoints.js"),q="?dev=hoshisuna-ending-only";
+  for(const suffix of ["&blessing=on","&blessing=off","&utm_source=chatgpt.com","&blessing=off&utm_source=chatgpt.com"])assert.equal(cp.resolve(q+suffix).id,"hoshisuna-ending-only");
+  for(const suffix of ["&blessing=wrong","&blessing=off&blessing=on","&utm_source=other","&utm_source=chatgpt.com&entry=continue","&x=1","&dev=hoshisuna-ending-only"])assert.equal(cp.resolve(q+suffix),null);
+});
+test("post-story taps land on complete guarded screen, repeat skips suppress blessing, and story never moves",()=>{
+  for(const phase of ["story","storyOut","pause","art","blessing","logo","actions"]){const h=sequence();h.seq.start(false);for(let i=0;i<5;i++)h.next();h.seq.tap();h.seq.tap();while(h.seq.phase!==phase)h.next();assert(h.seq.tap());assert.equal(h.seq.phase,"guard");assert.equal(h.phases.at(-1)[2],false);assert(!h.seq.tap());assert(!h.seq.skip());assert.equal(h.jobs.size,1);assert.equal([...h.jobs.values()][0].ms,300);h.next();assert.equal(h.seq.phase,"end");assert.equal(h.jobs.size,0);}
+  const css=fs.readFileSync("hoshisuna-demo-ending.css","utf8"),ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8");
+  assert.doesNotMatch(css,/--hde-arrange|hde-header/);assert.match(css,/\.hde-story\{[^}]*top:50%/);assert.match(ui,/blessing\.hidden=!showBlessing\|\|skipped/);assert.match(ui,/const usable=phase==="end"/);assert.match(css,/prefers-reduced-motion:reduce/);
 });

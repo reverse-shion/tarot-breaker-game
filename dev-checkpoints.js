@@ -118,7 +118,12 @@
         p.get("preview")==="encounter"&&p.getAll("battle").length===1&&p.get("battle")==="tactical"&&
         !p.has("from")&&!p.has("entry")&&!p.has("editor")?get("hoshisuna-encounter-ending"):null;
     }
-    if(dev==="hoshisuna-ending-only")return [...p.keys()].length===1?get(dev):null;
+    if(dev==="hoshisuna-ending-only"){
+      const keys=[...p.keys()];
+      return keys.every(k=>["dev","blessing","utm_source"].includes(k)&&p.getAll(k).length===1)&&
+        (!p.has("blessing")||["on","off"].includes(p.get("blessing")))&&
+        (!p.has("utm_source")||p.get("utm_source")==="chatgpt.com")?get(dev):null;
+    }
     return get(dev);
   }
   return Object.freeze({definitions, get, list, resolve, isDevRequest});
