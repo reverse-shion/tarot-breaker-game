@@ -41,3 +41,21 @@ test('Caritas collision is applied to active shared collision before navigation 
 });
 
 test('main actor draw order retained; Garden-only Lumiere suppressed',()=>{const originalActors=fn(original,'drawActors','drawCollisionDebug');const starroadActors=fn(variant,'drawActors','drawCollisionDebug');assert.match(starroadActors,/shiopon\.following && a\.actor === shiopon \? player\.y - 0\.01/);assert.match(originalActors,/shiopon\.following && a\.actor === shiopon \? player\.y - 0\.01/);assert.match(starroadActors,/!hoshisunaIsolated && \(!stage3Runtime \|\| aftermathLumiereEnabled\)/);});
+
+test('Shiopon to Shioriel manifestation has no dedicated sound or audio lifecycle hooks',()=>{
+ assert.equal(fs.existsSync(path.join(__dirname,'../caritas-manifestation-audio.js')),false);
+ assert.doesNotMatch(scene,/caritas-manifestation-audio\.js/);
+ assert.doesNotMatch(variant,/TarotCaritasManifestationAudio/);
+ // Existing visual timing and phase/lifecycle transitions must still run.
+ assert.match(variant,/CARITAS_MANIFESTATION_DURATION_MS\s*=\s*5500/);
+ const start=variant.indexOf('if(!caritasInvocation.locked||caritasInvocation.phase!=="idle"||!caritasShiorielAtlas)return false;');
+ const end=variant.indexOf('clear({keepCards=false}',start);
+ assert(start>=0&&end>start);
+ const sequence=variant.slice(start,end);
+ assert.match(sequence,/caritasInvocation.phase="charging"/);
+ assert.match(sequence,/caritasInvocation.phase="revealed"/);
+ assert.match(sequence,/caritasInvocation.elapsed=CARITAS_MANIFESTATION_DURATION_MS/);
+ assert.match(sequence,/caritasInvocation.paused=true/);
+ assert.match(sequence,/caritasInvocation.paused=false/);
+ assert.doesNotMatch(sequence,/AudioContext|\.play\(|createOscillator/);
+});

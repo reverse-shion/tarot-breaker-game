@@ -2476,7 +2476,6 @@
     const phase=caritasInvocation.phase;
     if(phase==="idle")return false;
     const t=caritasInvocationProgress();
-    window.TarotCaritasManifestationAudio?.syncMute?.();
     if(caritasOwnerTransformationAtlas)return drawCaritasOwnerTransformation(actor,phase,t);
     const x=actor.x,y=actor.y+actor.stageOffsetY;
     const centerY=y-43;
@@ -3867,14 +3866,12 @@
       caritasInvocation.fx=caritasOwnerTransformationAtlas?null:prepareCaritasPixelManifestation();
       caritasInvocation.paused=document.hidden;
       caritasInvocation.since=performance.now();
-      window.TarotCaritasManifestationAudio?.begin?.();
       draw();return true;
     },
     reveal(){
       if(!caritasInvocation.locked||caritasInvocation.phase!=="charging")return false;
       caritasInvocation.phase="revealed";
       caritasInvocation.elapsed=CARITAS_MANIFESTATION_DURATION_MS;
-      window.TarotCaritasManifestationAudio?.clear?.();
       draw();return true;
     },
     pause(){
@@ -3887,7 +3884,6 @@
       if(caritasInvocation.phase!=="charging"||caritasInvocation.paused)return;
       caritasInvocation.elapsed+=Math.max(0,performance.now()-caritasInvocation.since);
       caritasInvocation.paused=true;
-      window.TarotCaritasManifestationAudio?.pause?.();
     },
     resume(){
       if(caritasChant.phase!=="idle"&&caritasChant.paused&&!document.hidden){
@@ -3898,10 +3894,8 @@
       }
       if(caritasInvocation.phase!=="charging"||!caritasInvocation.paused||document.hidden)return;
       caritasInvocation.since=performance.now();caritasInvocation.paused=false;
-      window.TarotCaritasManifestationAudio?.resume?.();
     },
     clear({keepCards=false}={}){
-      window.TarotCaritasManifestationAudio?.clear?.();
       // An interrupted/retried event must not leave the fox's scripted
       // collision route running invisibly after returning to the world.
       if(stageMotions.shiopon?.caritasSafe)
