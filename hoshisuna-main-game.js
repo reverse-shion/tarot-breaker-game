@@ -79,6 +79,8 @@
   const hoshisunaIsolated = location.pathname.endsWith("/hoshisuna-main.html") && (window.TarotHoshisunaEntry?.publicMode || params.get("dev") === "hoshisuna");
   const transformationReplay = hoshisunaIsolated && !window.TarotHoshisunaEntry?.publicMode &&
     params.getAll("preview").length === 1 && ["manifestation", "encounter"].includes(params.get("preview"));
+  const encounterLinePreview = transformationReplay && params.get("preview") === "encounter" && params.get("editor") !== "actors";
+  const usesCaritasApproachLine = !transformationReplay || encounterLinePreview;
   const demoEndingPreview = hoshisunaIsolated && !window.TarotHoshisunaEntry?.publicMode &&
     window.TarotDevCheckpoints?.resolve(location.search)?.id === "hoshisuna-encounter-ending";
   const previewEndingRecord = demoEndingPreview ? window.TarotHoshisunaDemoEnding.createPreviewRecorder(
@@ -887,9 +889,9 @@
     }
 
     // Stop the real player before an unresolved Caritas encounter can be
-    // bypassed. Scripted choreography, rescue restoration and isolated
-    // replay previews retain their existing paths.
-    if (hoshisunaIsolated && !transformationReplay && next.moving &&
+    // bypassed. The ordinary encounter preview exercises this same gate;
+    // manifestation replay and the actor editor retain their isolated paths.
+    if (hoshisunaIsolated && usesCaritasApproachLine && next.moving &&
         !window.TarotHoshisunaEntry?.rescued &&
         !document.body.classList.contains("caritas-departed") &&
         window.TarotHoshisunaCollision.crossesApproach(from,next)) {
@@ -4045,7 +4047,8 @@
         // Opt-in author preview only: a legal Starroad spot near Caritas.
         // The existing follower spawns 56 world units behind Shion, also on
         // walkable ground. Default ?dev=hoshisuna spawn remains unchanged.
-        if(transformationReplay)spawnRef = {x:1088,y:331};
+        if(encounterLinePreview)spawnRef = {x:1150,y:390};
+        else if(transformationReplay)spawnRef = {x:1088,y:331};
         if (window.TarotHoshisunaEntry?.spawnId === "cave_approach")
           spawnRef = {...window.TarotHoshisunaDemoEnding.SPAWN.player};
         if (!collision.isWalkable(spawnRef.x,spawnRef.y)) throw new Error("hoshisuna-player-spawn-invalid");

@@ -10,7 +10,7 @@ const previewMode=!publicEntry&&params.getAll("preview").length===1?params.get("
 const encounterPreview=previewMode==="encounter";
 const actorEditorPreview=encounterPreview&&params.get("editor")==="actors";
 const transformationReplay=previewMode==="manifestation"||encounterPreview;
-const usesApproachLine=!transformationReplay;
+const usesApproachLine=!transformationReplay||(encounterPreview&&!actorEditorPreview);
 const C=window.CaritasBattleCore, S=window.CaritasSpecialState;
 const tactical=C?.RULES==='tactical-v1';
 const CARD_IMAGES=Object.freeze({月:"./assets/tarot/major/18-the-moon.webp",力:"./assets/tarot/major/08-strength.webp",星:"./assets/tarot/major/17-the-star.webp"});

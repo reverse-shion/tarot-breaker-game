@@ -91,13 +91,13 @@
     receivingRuntime:"real dialogue.js Lumiere completion -> existing choice -> real Stage3 -> Aftermath",
     expectedFirstRuntimeState:"decoded present Garden (810,400), Shiopon joined, Lumiere unfinished, no gate choice",
     durableWritePolicy:"FORBIDDEN; observed real dialogue facts in in-memory Journey only"});
-  register("hoshisuna-encounter-ending", {event:"hoshisuna-demo-ending",segment:"cave-demo-ending",map:"hoshisuna",spawn:"Caritas approach (1088,331)",
+  register("hoshisuna-encounter-ending", {event:"hoshisuna-demo-ending",segment:"cave-demo-ending",map:"hoshisuna",spawn:"Before Caritas approach line (1150,390)",
     temporaryState:Object.freeze({caritasRescued:false,companion:"joined_with_shion"}),
     requiredRuntime:Object.freeze(["hoshisuna-main.html","hoshisuna-main-game.js","caritas-battle-event.js","hoshisuna-caritas-outro.js","hoshisuna-demo-ending.js","shared-dialogue.js"]),
     entryAction:"?dev=hoshisuna&battle=tactical&preview=encounter; complete real rescue, then walk north across the cave threshold",
     emittedSignal:"tarot-breaker:demo-ending-start",
     receivingRuntime:"real Caritas map farewell and shared cave trigger / ending sequence",
-    expectedFirstRuntimeState:"ordinary encounter preview, rescue unfinished; ending cannot start before real completion",
+    expectedFirstRuntimeState:"ordinary encounter preview south of the real approach line, rescue unfinished; cross the line to start the encounter; ending cannot start before real completion",
     durableWritePolicy:"FORBIDDEN for production Progress; ending receipt held in page memory only"});
   register("hoshisuna-ending-only", {event:"hoshisuna-demo-ending",segment:"cave-demo-ending",map:"hoshisuna",spawn:"isolated ending entry (no map traversal)",
     temporaryState:Object.freeze({caritasRescued:true,companion:"joined_with_shion",fixture:true}),

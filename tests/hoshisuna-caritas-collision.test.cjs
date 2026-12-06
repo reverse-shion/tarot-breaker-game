@@ -77,7 +77,7 @@ test('live movement gates before player position commit; normal event request is
  const fs=require('node:fs');
  const game=fs.readFileSync(path.join(__dirname,'../hoshisuna-main-game.js'),'utf8');
  const event=fs.readFileSync(path.join(__dirname,'../caritas-battle-event.js'),'utf8');
- assert.match(game,/hoshisunaIsolated && !transformationReplay && next\.moving &&\s*!window\.TarotHoshisunaEntry\?\.rescued &&\s*!document\.body\.classList\.contains\("caritas-departed"\) &&\s*window\.TarotHoshisunaCollision\.crossesApproach\(from,next\)[\s\S]*?clearInput\("caritas-approach-line"\)[\s\S]*?TarotCaritasApproach\?\.request\(\);\s*return;\s*}\s*player\.x = next\.x/);
+ assert.match(game,/hoshisunaIsolated && usesCaritasApproachLine && next\.moving &&\s*!window\.TarotHoshisunaEntry\?\.rescued &&\s*!document\.body\.classList\.contains\("caritas-departed"\) &&\s*window\.TarotHoshisunaCollision\.crossesApproach\(from,next\)[\s\S]*?clearInput\("caritas-approach-line"\)[\s\S]*?TarotCaritasApproach\?\.request\(\);\s*return;\s*}\s*player\.x = next\.x/);
  assert.match(event,/function requestApproach\(\)[\s\S]*?armed=true;\s*if\(noticed\)offerAgain\(true\);else notice\(true\)/);
  assert.match(event,/if\(story!=="idle"\|\|done\|\|!sceneReady\(\)\|\|usesApproachLine\)return;/);
  assert.match(event,/function leave\(\)[\s\S]*?armed=false;busy=false;story="idle";unlock\(\)/);
@@ -94,4 +94,69 @@ test('defeat retry timer cannot reopen the choice after the player retreats away
    vm.runInNewContext(match[0],ctx);
    assert.equal(offered,expected);assert.equal(ctx.armed,true);
  }
+});
+
+test('normal and encounter preview use the same approach gate; manifestation and editor remain isolated',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const game=fs.readFileSync(path.join(__dirname,'../hoshisuna-main-game.js'),'utf8');
+ const event=fs.readFileSync(path.join(__dirname,'../caritas-battle-event.js'),'utf8');
+ const config=game.slice(game.indexOf('  const transformationReplay ='),game.indexOf('  const demoEndingPreview ='));
+ const cfg=event.slice(event.indexOf('const previewMode='),event.indexOf('const C='));
+ for(const [query,pub,expected] of [
+   ['?from=garden',true,true],['?dev=hoshisuna',false,true],
+   ['?dev=hoshisuna&battle=tactical&preview=encounter&camera=a02',false,true],
+   ['?dev=hoshisuna&preview=encounter&editor=actors',false,false],
+   ['?dev=hoshisuna&preview=manifestation',false,false]
+ ]){
+   const params=new URLSearchParams(query),publicEntry=pub?{publicMode:true}:undefined;
+   assert.equal(vm.runInNewContext(config+';usesCaritasApproachLine',{params,hoshisunaIsolated:true,window:{TarotHoshisunaEntry:publicEntry}}),expected);
+   assert.equal(vm.runInNewContext(cfg+';usesApproachLine',{params,publicEntry}),expected);
+ }
+ assert.match(game,/if\(encounterLinePreview\)spawnRef = \{x:1150,y:390\};/);
+ const cp=require('../dev-checkpoints.js').resolve('?dev=hoshisuna&battle=tactical&preview=encounter&camera=a02');
+ assert.match(cp.spawn,/1150,390/);
+ assert(collision.isWalkable(1150,390));assert(collision.isWalkable(1094,390));
+ assert(390>require('../hoshisuna-caritas-collision.js').APPROACH_LINE.y);
+});
+test('real tap paths from the encounter preview and after leaving hit the live movement gate on the left, middle and right',()=>{
+ const {createControls}=require('../controls.js'),vm=require('node:vm'),fs=require('node:fs');
+ const api=require('../hoshisuna-caritas-collision.js');
+ const game=fs.readFileSync(path.join(__dirname,'../hoshisuna-main-game.js'),'utf8');
+ const start=game.indexOf('    if (hoshisunaIsolated && usesCaritasApproachLine && next.moving &&');
+ const end=game.indexOf('    player.x = next.x * scale.x;',start);
+ assert(start>=0&&end>start);
+ const gate='(function(){'+game.slice(start,end)+';return false;})()';
+ for(const origin of [{x:1150,y:390},{x:1110,y:360}]){
+  for(const target of [{x:1024,y:331},{x:1060,y:331},{x:1098,y:331}]){
+   for(const dt of [.016,.033,.05]){
+    const controls=createControls(collision,createNavigator(collision,16));
+    assert(controls.tap(target,origin));
+    let pos={...origin},requested=0;
+    for(let i=0;i<300;i++){
+     const next=controls.step(pos,dt,155);
+     vm.runInNewContext(gate,{hoshisunaIsolated:true,usesCaritasApproachLine:true,from:pos,next,window:{TarotHoshisunaCollision:api,TarotCaritasApproach:{request(){requested++;}}},document:{body:{classList:{contains:()=>false}}},clearInput:reason=>controls.clearInput(reason),player:{},anim:0});
+     if(requested)break;
+     assert(next.y>=api.APPROACH_LINE.y,'unresolved encounter passed line');
+     if(!next.moving)break;
+     pos=next;
+    }
+    assert.equal(requested,1,JSON.stringify({origin,target,dt}));
+    assert.equal(controls.state.cancelReason,'caritas-approach-line');
+   }
+  }
+ }
+});
+test('actual encounter request and Leave handlers reoffer on a new approach without replaying the first notice',()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const source=fs.readFileSync(path.join(__dirname,'../caritas-battle-event.js'),'utf8');
+ const request=source.slice(source.indexOf('function requestApproach(){'),source.indexOf('window.TarotCaritasApproach='));
+ const leave=source.slice(source.indexOf('function leave(){'),source.indexOf('function start(){',source.indexOf('function leave(){')));
+ let calls=[];
+ const ctx={usesApproachLine:true,prompt:{},root:{},story:'idle',done:false,busy:false,owned:false,armed:false,noticed:false,sceneReady:()=>true,notice(line){calls.push(['notice',line]);ctx.noticed=true;ctx.story='choice';ctx.owned=true;},offerAgain(line){calls.push(['offer',line]);ctx.story='choice';ctx.owned=true;},hidePrompt(){},unlock(){ctx.owned=false;}};
+ vm.createContext(ctx);vm.runInContext(request+leave,ctx);
+ assert.equal(vm.runInContext('requestApproach()',ctx),true);
+ assert.equal(vm.runInContext('requestApproach()',ctx),false);
+ vm.runInContext('leave()',ctx);assert.equal(ctx.story,'idle');assert.equal(ctx.armed,false);
+ assert.equal(vm.runInContext('requestApproach()',ctx),true);
+ assert.deepEqual(calls,[['notice',true],['offer',true]]);
 });
