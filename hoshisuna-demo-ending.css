@@ -24,21 +24,24 @@
 .hde-curtain{position:absolute;inset:0;background:#03050a;opacity:0;pointer-events:none;transition:opacity var(--hde-black,2s) ease}
 #hoshi-demo-ending:is([data-phase="black"],[data-phase="storyIntro"],[data-phase="story"],[data-phase="storyOut"],[data-phase="pause"],[data-phase="blessing"],[data-phase="guard"],[data-phase="art"],[data-phase="logo"],[data-phase="actions"],[data-phase="end"]) .hde-curtain{opacity:1}
 #hoshi-demo-ending:is([data-phase="storyIntro"],[data-phase="story"],[data-phase="storyOut"],[data-phase="pause"],[data-phase="blessing"],[data-phase="guard"],[data-phase="art"],[data-phase="logo"],[data-phase="actions"],[data-phase="end"]) .hde-curtain{transition:none}
-.hde-final{--hde-top:max(12px,env(safe-area-inset-top));position:absolute;inset:0;box-sizing:border-box;display:grid;grid-template-rows:minmax(0,1fr) 22px clamp(42px,10svh,86px) 92px;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;gap:10px;padding:var(--hde-top) max(14px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(14px,env(safe-area-inset-left));overflow:hidden}
+/* Reserve a single centered stack. Reduce card growth, then gaps, then logo width.
+   Very short screens may require the card to shrink below the old target to preserve safe controls.
+   Short landscape uses a centered content column instead of the full viewport width. */
+.hde-final{--hde-top:max(12px,env(safe-area-inset-top));--hde-bottom:calc(env(safe-area-inset-bottom) + 24px);--hde-left:max(14px,env(safe-area-inset-left));--hde-right:max(14px,env(safe-area-inset-right));--hde-column:100vw;--hde-card-max:min(42.5svh,calc((100vw - var(--hde-left) - var(--hde-right))*1.5));--hde-card-base:min(36.4svh,var(--hde-card-max));--hde-logo-pref:calc(var(--hde-column)*.56);--hde-logo-min:calc(var(--hde-column)*.5);--hde-room:calc(100svh - var(--hde-top) - var(--hde-bottom) - 112px);--hde-gaps:clamp(27px,calc(var(--hde-room) - var(--hde-card-base) - var(--hde-logo-pref)*.375),64px);--hde-logo-w:clamp(var(--hde-logo-min),calc((var(--hde-room) - var(--hde-card-base) - 27px)*8/3),var(--hde-logo-pref));--hde-logo-h:calc(var(--hde-logo-w)*.375);--hde-card-h:clamp(0px,calc(var(--hde-room) - var(--hde-logo-h) - var(--hde-gaps)),var(--hde-card-max));position:absolute;inset:0;box-sizing:border-box;display:grid;grid-template-rows:var(--hde-card-h) calc(var(--hde-gaps)*.15625) 20px calc(var(--hde-gaps)*.5) var(--hde-logo-h) calc(var(--hde-gaps)*.34375) 92px;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;align-content:center;padding:var(--hde-top) var(--hde-right) var(--hde-bottom) var(--hde-left);overflow:hidden}
 .hde-story{position:absolute;top:50%;left:50%;width:calc(100% - 32px);transform:translate(-50%,-50%);margin:0;text-align:center;font-weight:500;font-size:clamp(19px,5.3vw,26px);line-height:1.55;letter-spacing:.045em;color:#f2eee5;opacity:0;visibility:hidden;outline:none}
 #hoshi-demo-ending[data-phase="storyIntro"] .hde-story{visibility:visible;opacity:1;animation:hde-story-in var(--hde-storyIntro,1.5s) ease both}
 #hoshi-demo-ending[data-phase="story"] .hde-story{visibility:visible;opacity:1}
 #hoshi-demo-ending[data-phase="storyOut"] .hde-story{visibility:visible;opacity:0;transition:opacity var(--hde-storyOut,1s) ease}
 @keyframes hde-story-in{from{opacity:0}to{opacity:1}}
 .hde-ending-art{grid-row:1;grid-column:1;width:100%;height:100%;min-height:0;display:grid;place-items:center;visibility:hidden;opacity:0;transition:opacity var(--hde-art,1.8s) ease;pointer-events:none}
-.hde-ending-card{position:relative;height:100%;max-height:36.4svh;aspect-ratio:2/3;max-width:100%;overflow:hidden}
+.hde-ending-card{position:relative;height:100%;aspect-ratio:2/3;max-width:100%;overflow:hidden}
 .hde-ending-front{display:block;width:100%;height:100%;object-fit:contain;filter:brightness(.76);border-radius:2%}
-.hde-ending-crack{position:absolute;left:38.0859375%;top:52.734375%;width:24.4140625%;aspect-ratio:1;object-fit:contain;opacity:1;filter:brightness(1.55);pointer-events:none}
-.hde-blessing{grid-row:2;grid-column:1;margin:0;max-width:100%;font-size:clamp(11px,3.2vw,15px);line-height:1.45;white-space:nowrap;color:#d5cbb5;letter-spacing:.025em;text-align:center;visibility:hidden;opacity:0;transition:opacity var(--hde-blessing,1.5s) ease;pointer-events:none}
-.hde-ending-logo{grid-row:3;grid-column:1;width:min(56vw,290px);height:100%;min-height:0;display:grid;place-items:center;visibility:hidden;opacity:0;transition:opacity var(--hde-logo,1s) ease;pointer-events:none}
+.hde-ending-crack{position:absolute;left:38.0859375%;top:52.734375%;width:24.4140625%;aspect-ratio:1;object-fit:contain;opacity:1;pointer-events:none}
+.hde-blessing{grid-row:3;grid-column:1;margin:0;max-width:100%;font-size:min(13px,calc(var(--hde-logo-w)/16.5));line-height:1.45;white-space:nowrap;color:#d5cbb5;letter-spacing:.02em;text-align:center;visibility:hidden;opacity:0;transition:opacity var(--hde-blessing,1.5s) ease;pointer-events:none}
+.hde-ending-logo{grid-row:5;grid-column:1;width:var(--hde-logo-w);height:var(--hde-logo-h);max-width:100%;min-height:0;display:grid;place-items:center;visibility:hidden;opacity:0;transition:opacity var(--hde-logo,1s) ease;pointer-events:none}
 .hde-logo-image{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 .hde-logo-fallback{color:#e7ce98;font-size:clamp(18px,5vw,26px);letter-spacing:.14em;text-align:center}
-.hde-actions{grid-row:4;grid-column:1;width:min(75vw,280px);display:grid;justify-items:stretch;gap:4px;text-align:center;visibility:hidden;opacity:0;transition:opacity var(--hde-actions,.7s) ease;pointer-events:none}
+.hde-actions{grid-row:7;grid-column:1;width:min(75vw,280px);display:grid;justify-items:stretch;gap:4px;text-align:center;visibility:hidden;opacity:0;transition:opacity var(--hde-actions,.7s) ease;pointer-events:none}
 .hde-title,.hde-site{box-sizing:border-box;min-height:44px;display:grid;place-items:center;font:inherit;font-size:14px;letter-spacing:.10em;cursor:pointer}
 .hde-title{color:#f4e4c0;background:linear-gradient(120deg,#19243b,#29334b,#111a2f);border:1px solid #bda573;border-radius:5px}
 .hde-site{color:#b5c1d3;text-decoration:underline;text-underline-offset:4px;font-size:13px;border:0;background:none}
@@ -50,6 +53,5 @@
 #hoshi-demo-ending[data-phase="end"] .hde-actions{pointer-events:auto}
 #hoshi-demo-ending .hde-skip{z-index:2}
 #hoshi-demo-ending :is(.hde-skip,.hde-title,.hde-site):focus-visible{outline:2px solid #a9cfff;outline-offset:4px}
-@media(max-height:500px){.hde-final{gap:5px;grid-template-rows:minmax(0,1fr) 19px 42px 92px}.hde-ending-logo{width:min(56vw,240px)}}
-@media(orientation:landscape) and (max-height:500px){.hde-card{top:43%;width:min(30vw,39svh,260px)}.hde-final{gap:4px}.hde-ending-logo{width:min(56vw,240px)}}
+@media(orientation:landscape) and (max-height:500px){.hde-card{top:43%;width:min(30vw,39svh,260px)}.hde-final{--hde-column:min(100vw,80svh)}}
 @media(prefers-reduced-motion:reduce){.hde-card,.hde-rotor,.hde-crack,.hde-curtain,.hde-story,.hde-ending-art,.hde-blessing,.hde-ending-logo,.hde-actions{transition-duration:.01ms!important}.hde-story{animation-name:none!important}}

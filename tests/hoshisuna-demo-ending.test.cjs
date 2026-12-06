@@ -178,9 +178,9 @@ test("ending retains official assets and separates story, card, logo and safe ac
   assert.match(ui,/class="hde-logo-image"[^>]*LOGO/);assert.match(ui,/class="hde-actions" inert/);
   assert.match(ui,/actions\.inert=!usable/);assert.match(ui,/title\.disabled=!usable/);assert.match(ui,/site\.removeAttribute\("href"\)/);
   assert.match(ui,/fallback\(logoImage/);assert.match(ui,/リュミエールの間へ/);
-  assert.match(css,/grid-template-rows:minmax\(0,1fr\) 22px/);assert.match(css,/max-height:36\.4svh/);assert.doesNotMatch(ui,/体験版はここまで/);assert.equal(E.BLESSING,"その選択に星の導きがあらんことを");
+  assert.match(css,/grid-template-rows:var\(--hde-card-h\)/);assert.match(css,/--hde-card-max:min\(42\.5svh,/);assert.match(css,/--hde-card-base:min\(36\.4svh,/);assert.doesNotMatch(ui,/体験版はここまで/);assert.equal(E.BLESSING,"その選択に星の導きがあらんことを");
   assert.match(css,/\.hde-ending-front\{[^}]*brightness\(\.76\)/);
-  assert.match(css,/\.hde-ending-crack\{[^}]*brightness\(1\.55\)/);
+  const finalCrack=css.match(/\.hde-ending-crack\{([^}]*)\}/)[1];assert.match(finalCrack,/opacity:1;/);assert.doesNotMatch(finalCrack,/filter:|brightness\(/);const sceneCrack=css.match(/\.hde-crack\{([^}]*)\}/)[1];for(const property of ["left","top","width","aspect-ratio"]){const value=sceneCrack.match(new RegExp("(?:^|;)"+property+":([^;]+)"))[1];assert(finalCrack.includes(property+":"+value+";"),property);}
   assert.match(css,/min-height:44px/);assert.match(css,/env\(safe-area-inset-bottom\) \+ 24px/);
 });
 test("repeat skip from each newly introduced ending phase goes straight to usable end once",()=>{
@@ -229,4 +229,23 @@ test("post-story taps land on complete guarded screen, repeat skips suppress ble
   for(const phase of ["story","storyOut","pause","art","blessing","logo","actions"]){const h=sequence();h.seq.start(false);for(let i=0;i<5;i++)h.next();h.seq.tap();h.seq.tap();while(h.seq.phase!==phase)h.next();assert(h.seq.tap());assert.equal(h.seq.phase,"guard");assert.equal(h.phases.at(-1)[2],false);assert(!h.seq.tap());assert(!h.seq.skip());assert.equal(h.jobs.size,1);assert.equal([...h.jobs.values()][0].ms,300);h.next();assert.equal(h.seq.phase,"end");assert.equal(h.jobs.size,0);}
   const css=fs.readFileSync("hoshisuna-demo-ending.css","utf8"),ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8");
   assert.doesNotMatch(css,/--hde-arrange|hde-header/);assert.match(css,/\.hde-story\{[^}]*top:50%/);assert.match(ui,/blessing\.hidden=!showBlessing\|\|skipped/);assert.match(ui,/const usable=phase==="end"/);assert.match(css,/prefers-reduced-motion:reduce/);
+});
+
+
+test("final layout reserves compact centered rows, logo aspect and relative spacing without a crack brightness boost",()=>{
+  const css=fs.readFileSync("hoshisuna-demo-ending.css","utf8");
+  const rule=name=>css.match(new RegExp("\\."+name+"\\{([^}]*)\\}"))[1];
+  const final=rule("hde-final"),card=rule("hde-ending-card"),logo=rule("hde-ending-logo"),blessing=rule("hde-blessing"),actions=rule("hde-actions");
+  assert.match(final,/align-content:center/);assert.match(final,/overflow:hidden/);
+  assert.match(final,/--hde-logo-pref:calc\(var\(--hde-column\)\*\.56\)/);
+  assert.match(final,/--hde-logo-min:calc\(var\(--hde-column\)\*\.5\)/);
+  assert.match(final,/--hde-logo-h:calc\(var\(--hde-logo-w\)\*\.375\)/);
+  assert.match(final,/--hde-gaps:clamp\(27px,calc\(var\(--hde-room\) - var\(--hde-card-base\) - var\(--hde-logo-pref\)\*\.375\),64px\)/);
+  assert.match(final,/grid-template-rows:var\(--hde-card-h\) calc\(var\(--hde-gaps\)\*\.15625\) 20px calc\(var\(--hde-gaps\)\*\.5\) var\(--hde-logo-h\) calc\(var\(--hde-gaps\)\*\.34375\) 92px/);
+  assert.match(card,/aspect-ratio:2\/3/);assert.match(blessing,/grid-row:3/);assert.match(blessing,/white-space:nowrap/);
+  assert.match(blessing,/font-size:min\(13px,calc\(var\(--hde-logo-w\)\/16\.5\)\)/);
+  assert.match(logo,/grid-row:5/);assert.match(logo,/width:var\(--hde-logo-w\);height:var\(--hde-logo-h\)/);
+  assert.match(actions,/grid-row:7/);assert.match(actions,/gap:4px/);
+  assert.match(css,/@media\(orientation:landscape\) and \(max-height:500px\)\{[^}]*\}[^}]*--hde-column:min\(100vw,80svh\)/);
+  assert.doesNotMatch(rule("hde-ending-crack"),/filter:|brightness\(/);
 });
