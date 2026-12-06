@@ -40,9 +40,12 @@ test("first view follows exact durations, waits for two taps, cracks once and ca
   assert.equal(h.elapsed,7200);assert.equal(h.seq.phase,"line1");assert.equal(h.jobs.size,0);
   assert(h.seq.tap());assert.equal(h.seq.phase,"line2");assert(h.seq.tap());assert.equal(h.seq.phase,"zoom");assert.equal(h.cues,1);h.next();assert.equal(h.seq.phase,"crack");
   assert(!h.seq.tap());assert(!h.seq.skip());h.next();h.next();h.next();
-  assert.equal(h.elapsed,13100);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
-  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","zoom","crack","linger","black","end"]);
-  assert.equal(E.TIME.end,1500);
+  assert.equal(h.elapsed,13100);assert.equal(h.seq.phase,"story");assert(!h.seq.tap());assert(!h.seq.skip());
+  h.next();assert.equal(h.seq.phase,"storyFade");assert.equal(h.elapsed,16100);
+  h.next();assert.equal(h.seq.phase,"art");assert.equal(h.elapsed,16600);assert(!h.seq.tap());
+  h.next();assert.equal(h.elapsed,18100);assert.equal(h.seq.phase,"end");assert.equal(h.cues,1);
+  assert.deepEqual(h.phases.map(x=>x[0]),["stop","dark","back","flip","hold","line1","line2","zoom","crack","linger","black","story","storyFade","art","end"]);
+  assert.equal(E.TIME.story,3000);assert.equal(E.TIME.storyFade,500);assert.equal(E.TIME.art,1500);assert.equal(E.TIME.end,700);
 });
 test("repeat skip is opt-in, cancels all pending steps and cannot duplicate the cue",()=>{
   const h=sequence();assert(h.seq.start(true));h.next();assert(h.seq.skip());assert.equal(h.seq.phase,"end");
@@ -154,4 +157,26 @@ test("repeat skip during pre-crack zoom cancels delayed sound and pending reveal
   seq.start(true);for(let i=0;i<5;i++){const [id,fn]=jobs.entries().next().value;jobs.delete(id);fn();}
   seq.tap();seq.tap();assert.equal(seq.phase,"zoom");assert.equal(delay,600);assert.equal(cues,1);assert(seq.skip());
   assert.equal(seq.phase,"end");assert.equal(jobs.size,0);assert.equal(cancelled,1);
+});
+
+
+test("ending uses the exact main key visual with separate story and non-overlapping actions",()=>{
+  const asset=fs.readFileSync("assets/events/hoshisuna/ending/demo-keyvisual.webp");
+  assert.equal(require("node:crypto").createHash("sha1").update("blob "+asset.length+"\0").update(asset).digest("hex"),"8593b3af41e24d590838a256fb86d3e20679f70f");
+  const ui=fs.readFileSync("hoshisuna-demo-ending.js","utf8"),css=fs.readFileSync("hoshisuna-demo-ending.css","utf8");
+  assert.match(ui,/load\(KEYVISUAL\)\.catch/);assert.match(ui,/Promise\.all\(\[load\(FRONT\),load\(BACK\),load\(CRACK\)\]\)/);
+  assert.match(ui,/class="hde-story" hidden><h1>この先の物語は、<br>まだ開かれていない。/);
+  assert.match(ui,/class="hde-art"><img class="hde-keyvisual"/);assert.match(ui,/class="hde-actions" hidden/);
+  assert.match(ui,/actions\.hidden=phase!=="end"/);assert.match(ui,/final\.hidden=phase!=="art"&&phase!=="end"/);
+  assert.match(ui,/art\.addEventListener\("error",artFallback/);
+  assert.match(css,/grid-template-rows:minmax\(0,1fr\) auto/);
+  assert.match(css,/\.hde-keyvisual\{[^}]*object-fit:contain/);
+  assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(180px,38%\)/);
+});
+test("repeat skip from each newly introduced ending phase goes straight to usable end once",()=>{
+  for(const phase of ["black","story","storyFade","art"]){
+    const h=sequence();h.seq.start(true);for(let i=0;i<5;i++)h.next();h.seq.tap();h.seq.tap();
+    while(h.seq.phase!==phase)h.next();
+    assert(h.seq.skip());assert.equal(h.seq.phase,"end");assert.equal(h.jobs.size,0);assert.equal(h.cues,1);assert(!h.seq.skip());
+  }
 });

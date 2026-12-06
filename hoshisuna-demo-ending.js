@@ -8,7 +8,7 @@
   }
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
   "use strict";
-  const TIME=Object.freeze({stop:500,dark:2000,back:1500,flip:1200,hold:2000,zoom:600,crack:800,linger:2500,black:2000,end:1500});
+  const TIME=Object.freeze({stop:500,dark:2000,back:1500,flip:1200,hold:2000,zoom:600,crack:800,linger:2500,black:2000,story:3000,storyFade:500,art:1500,end:700});
   const SPAWN=Object.freeze({player:Object.freeze({x:1025,y:294}),companion:Object.freeze({x:1051,y:344}),direction:"up"});
   const MOUTH=Object.freeze({y:222,left:985,right:1060});
   const ZONE=Object.freeze({left:970,right:1088,top:185,bottom:310});
@@ -49,7 +49,8 @@
     function after(next,delay){timer=schedule(()=>{timer=null;next();},delay);}
     function timed(name,next){show(name);after(next,TIME[name]);}
     function end(){clear();if(phase==="zoom"){try{cancelCue?.();}catch(_){}}cancelCue=null;show("end");}
-    function crack(){show("crack");cancelCue=null;after(()=>timed("linger",()=>timed("black",end)),TIME.crack);}
+    function story(){timed("story",()=>timed("storyFade",()=>timed("art",end)));}
+    function crack(){show("crack");cancelCue=null;after(()=>timed("linger",()=>timed("black",story)),TIME.crack);}
     function zoom(){show("zoom");try{cancelCue=crackCue(TIME.zoom);}catch(_){}after(crack,TIME.zoom);}
     function start(again){
       if(phase!=="idle")return false;
@@ -69,6 +70,7 @@
   const FRONT="./assets/tarot/major/07-the-chariot.webp";
   const BACK="./assets/tarot/backs/tarot-card-back.webp";
   const CRACK="./assets/events/hoshisuna/ending/chariot-compass-crack.webp";
+  const KEYVISUAL="./assets/events/hoshisuna/ending/demo-keyvisual.webp";
   const SITE="https://reverse-shion.github.io/lumiere-gate.html";
   let loading=null,imagesReady=false,active=false;
   function preload(){
@@ -77,6 +79,8 @@
       const img=new Image();img.onload=()=>img.naturalWidth&&img.naturalHeight?resolve(img):reject(Error(src));
       img.onerror=()=>reject(Error(src));img.src=src;
     });
+    // Optional art must never prevent the already-authorized story ending.
+    load(KEYVISUAL).catch(error=>console.warn("[Demo ending] key visual unavailable",error));
     loading=Promise.all([load(FRONT),load(BACK),load(CRACK)]).then(()=>{imagesReady=true;return true;}).catch(error=>{
       console.warn("[Demo ending] card asset unavailable",error);
       loading=null;return false;
@@ -117,13 +121,18 @@
       '</div></div><span class="hde-arcana">VII ・ 戦車</span></div>'+
 
       '<button type="button" class="hde-skip" hidden>演出をスキップ</button>'+
-      '<div class="hde-final" hidden><div class="hde-sigil" aria-hidden="true">✧</div><div class="hde-logo">TAROT BREAKER</div>'+
-      '<div class="hde-rule" aria-hidden="true"></div><h1>この先の物語は、<br>まだ開かれていない。</h1><p>体験版はここまで</p>'+
-      '<button class="hde-title" type="button">タイトルへ</button><a class="hde-site" href="'+SITE+'" target="_blank" rel="noopener noreferrer">公式サイトへ</a></div>';
+      '<div class="hde-curtain" aria-hidden="true"></div>'+
+      '<div class="hde-story" hidden><h1>この先の物語は、<br>まだ開かれていない。</h1></div>'+
+      '<div class="hde-final" hidden><div class="hde-art"><img class="hde-keyvisual" alt="TAROT BREAKER — シオンとシオリエル" src="'+KEYVISUAL+'"><div class="hde-art-fallback" hidden>TAROT BREAKER</div></div>'+
+      '<div class="hde-actions" hidden><p>体験版はここまで</p><a class="hde-site" href="'+SITE+'" target="_blank" rel="noopener noreferrer">公式サイトへ</a><button class="hde-title" type="button">タイトルへ</button></div></div>';
     document.body.append(el);
     for(const [key,value] of Object.entries(TIME))el.style.setProperty("--hde-"+key,value+"ms");
     const dialogue=window.TarotDialogueUI.create({mount:el,ids:{layer:"hde-shared-dialogue",advance:"hde-dialogue-advance",speaker:"hde-dialogue-speaker",text:"hde-dialogue-text"}});
     const skip=el.querySelector(".hde-skip"),final=el.querySelector(".hde-final"),title=el.querySelector(".hde-title");
+    const storyText=el.querySelector(".hde-story"),actions=el.querySelector(".hde-actions"),art=el.querySelector(".hde-keyvisual");
+    const artFallback=()=>{art.hidden=true;el.querySelector(".hde-art-fallback").hidden=false;};
+    art.addEventListener("error",artFallback,{once:true});
+    if(art.complete&&!art.naturalWidth)artFallback();
     const sequence=createSequence({schedule:(fn,ms)=>setTimeout(fn,ms),cancel:id=>clearTimeout(id),crackCue:playCrack,
       render(phase,repeat){
         el.dataset.phase=phase;
@@ -131,7 +140,9 @@
         if(speaking){dialogue.show({speaker:"シオン",actor:"shion",text:phase==="line1"?"オレはこのまま進む。":"少しだけ不安はあるが、きっと大丈夫"});}
         else {dialogue.hide();}
         skip.hidden=!repeat||phase==="end";
-        final.hidden=phase!=="end";
+        storyText.hidden=phase!=="story"&&phase!=="storyFade";
+        final.hidden=phase!=="art"&&phase!=="end";
+        actions.hidden=phase!=="end";
         if(phase==="end"){title.focus({preventScroll:true});}
       }});
     dialogue.setAdvanceHandler(()=>sequence.tap());
