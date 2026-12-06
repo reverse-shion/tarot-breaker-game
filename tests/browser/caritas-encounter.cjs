@@ -19,8 +19,14 @@ async function boot(page){
 }
 async function tap(page,target){
  const screen=await page.evaluate(p=>{
-  const c=window.TarotCinematicCamera.getState(),r=document.getElementById("game").getBoundingClientRect();
-  return {x:r.left+(p.x*c.scale.x-c.origin.x)*c.camera.zoom,y:r.top+(p.y*c.scale.y-c.origin.y)*c.camera.zoom,left:r.left,top:r.top,right:r.right,bottom:r.bottom};
+  // Starroad does not expose the Stage3-only cinematic camera bridge.
+  // The real draw loop publishes the exact map translation, zoom and size
+  // as CSS. Read those values without enabling debug or modifying runtime.
+  const map=document.getElementById("map-layer"),r=document.getElementById("game").getBoundingClientRect();
+  const m=new DOMMatrixReadOnly(map.style.transform);
+  const w=parseFloat(map.style.width),h=parseFloat(map.style.height);
+  if(![w,h,m.a,m.d,m.e,m.f].every(Number.isFinite)||w<=0||h<=0||m.a<=0||m.d<=0)throw Error("invalid map transform");
+  return {x:r.left+p.x*w/1448*m.a+m.e,y:r.top+p.y*h/1086*m.d+m.f,left:r.left,top:r.top,right:r.right,bottom:r.bottom};
  },target);
  assert(screen.x>screen.left&&screen.x<screen.right&&screen.y>screen.top&&screen.y<screen.bottom,"tap outside viewport "+JSON.stringify({target,screen}));
  await page.touchscreen.tap(screen.x,screen.y);
