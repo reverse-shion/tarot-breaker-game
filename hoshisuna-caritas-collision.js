@@ -7,6 +7,16 @@
   "use strict";
   // Includes clearance around the displayed 125x96 sprite.
   const BOUNDS=Object.freeze({left:934,right:1092,top:150,bottom:272});
+  // Northbound entrance spans the entire authored walkable corridor at y360.
+  // This is a player event line, NOT an additional collision obstacle.
+  const APPROACH_LINE=Object.freeze({y:360,left:1040,right:1145});
+  const APPROACH_STAGE=Object.freeze({x:1110,y:360});
+  function crossesApproach(from,to){
+    if(!from||!to||![from.x,from.y,to.x,to.y].every(Number.isFinite)||
+       from.y<APPROACH_LINE.y||to.y>APPROACH_LINE.y||to.y>=from.y)return false;
+    const x=from.x+(to.x-from.x)*(from.y-APPROACH_LINE.y)/(from.y-to.y);
+    return x>=APPROACH_LINE.left&&x<=APPROACH_LINE.right;
+  }
   const EPS=0.5;
   let active=true;
   const setActive=(value)=>{active=!!value;return active;};
@@ -54,5 +64,5 @@
       segmentClear(a,b){return base.segmentClear(a,b)&&(!active||!crossesBody(a,b));}
     };
   }
-  return {BOUNDS,inside,crossesBody,wrap,setActive,isActive};
+  return {BOUNDS,APPROACH_LINE,APPROACH_STAGE,crossesApproach,inside,crossesBody,wrap,setActive,isActive};
 });

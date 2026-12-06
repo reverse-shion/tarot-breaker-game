@@ -45,3 +45,40 @@ test('tap destinations inside Caritas are projected outside the actual obstacle'
 test('guard rejects missing dependency rather than silently disabling collision',()=>{
   assert.throws(()=>wrap({}),/Missing shared collision/);
 });
+
+test('authored Caritas approach line spans the actual corridor and stops only northbound crossings',()=>{
+ const {APPROACH_LINE:L,APPROACH_STAGE:P,crossesApproach:cross}=require('../hoshisuna-caritas-collision.js');
+ assert.deepEqual(L,{y:360,left:1040,right:1145});
+ assert.deepEqual(P,{x:1110,y:360});
+ assert(collision.isWalkable(P.x,P.y));
+ let walkable=0;
+ for(let x=0;x<=1448;x+=.5){
+   if(!original.isWalkable(x,L.y))continue;
+   walkable++;assert(x>=L.left&&x<=L.right);
+   assert(cross({x,y:365},{x,y:355}));
+   assert(cross({x,y:360},{x,y:359.9}));
+   assert(!cross({x,y:355},{x,y:365}));
+   assert(!cross({x,y:360},{x,y:360}));
+ }
+ assert(walkable>150);
+ assert(cross({x:1170,y:400},{x:1030,y:330}));
+ assert(!cross({x:1000,y:370},{x:1000,y:350}));
+ assert(!cross({x:1110,y:370},{x:1110,y:361}));
+});
+test('each nearby legal entrance point can walk to the stage mark without crossing the Caritas body',()=>{
+ const {APPROACH_STAGE:P}=require('../hoshisuna-caritas-collision.js');
+ for(let y=360;y<=368;y+=.5)for(let x=1040;x<=1146;x+=.5){
+   if(!collision.isWalkable(x,y))continue;
+   assert(collision.segmentClear({x,y},P),JSON.stringify({x,y}));
+ }
+ assert(collision.segmentClear(P,{x:1058,y:368}));
+});
+test('live movement gates before player position commit; normal event request is not polling',()=>{
+ const fs=require('node:fs');
+ const game=fs.readFileSync(path.join(__dirname,'../hoshisuna-main-game.js'),'utf8');
+ const event=fs.readFileSync(path.join(__dirname,'../caritas-battle-event.js'),'utf8');
+ assert.match(game,/hoshisunaIsolated && !transformationReplay && next\.moving &&\s*!window\.TarotHoshisunaEntry\?\.rescued &&\s*!document\.body\.classList\.contains\("caritas-departed"\) &&\s*window\.TarotHoshisunaCollision\.crossesApproach\(from,next\)[\s\S]*?clearInput\("caritas-approach-line"\)[\s\S]*?TarotCaritasApproach\?\.request\(\);\s*return;\s*}\s*player\.x = next\.x/);
+ assert.match(event,/function requestApproach\(\)[\s\S]*?armed=true;\s*if\(noticed\)offerAgain\(true\);else notice\(true\)/);
+ assert.match(event,/if\(story!=="idle"\|\|done\|\|!sceneReady\(\)\|\|usesApproachLine\)return;/);
+ assert.match(event,/function leave\(\)[\s\S]*?armed=false;busy=false;story="idle";unlock\(\)/);
+});

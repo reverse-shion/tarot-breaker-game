@@ -886,6 +886,22 @@
       return;
     }
 
+    // Stop the real player before an unresolved Caritas encounter can be
+    // bypassed. Scripted choreography, rescue restoration and isolated
+    // replay previews retain their existing paths.
+    if (hoshisunaIsolated && !transformationReplay && next.moving &&
+        !window.TarotHoshisunaEntry?.rescued &&
+        !document.body.classList.contains("caritas-departed") &&
+        window.TarotHoshisunaCollision.crossesApproach(from,next)) {
+      clearInput("caritas-approach-line");
+      player.moving = false;
+      player.frame = 0;
+      anim = 0;
+      // Keep the last legal footpoint until the encounter owns the stage.
+      window.TarotCaritasApproach?.request();
+      return;
+    }
+
     player.x = next.x * scale.x;
     player.y = next.y * scale.y;
 
@@ -3673,6 +3689,20 @@
   });
 
   if (hoshisunaIsolated) window.TarotHoshisunaManifestation=Object.freeze({
+    prepareApproach(){
+      if(!ready||!running||caritasInvocation.locked||caritasTarotSpread.active)
+        return Promise.resolve({completed:false,reason:"approach-not-ready"});
+      const from=playerRef(),target=window.TarotHoshisunaCollision.APPROACH_STAGE;
+      // The narrow left side cannot always fit the required companion
+      // composition. Walk along the entrance to a verified legal stage mark.
+      if(!collision.segmentClear(from,target))
+        return Promise.resolve({completed:false,reason:"approach-stage-blocked"});
+      const distance=refDistance(from,target);
+      if(distance<0.5)return Promise.resolve({completed:true});
+      const motion=performStageCommand({type:"move",actor:"shion",target,duration:Math.max(240,Math.ceil(distance/155*1000))});
+      return motion.promise.then(out=>({completed:out.completed&&!out.skipped&&refDistance(playerRef(),target)<0.5,
+        reason:"approach-stage-interrupted"}));
+    },
     regroup(){
       if(!ready||!running||caritasInvocation.locked||caritasTarotSpread.active)
         return Promise.resolve({completed:false,reason:"regroup-not-ready"});
