@@ -1,7 +1,8 @@
 name: Starroad RawGitHack delivery audit
+# Manual delivery audit only: raw.githack serves External Content Notice to CI WebKit.
+# A delivery failure is not a game regression verdict; retain original checks for evidence.
 on:
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
