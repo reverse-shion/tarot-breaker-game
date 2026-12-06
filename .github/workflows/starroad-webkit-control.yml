@@ -1,4 +1,6 @@
 name: Starroad WebKit matched control
+# raw.githack is excluded: CI received External Content Notice, not the game.
+# Historical raw failures remain in runs 47655825470 and 47655952463.
 on:
   pull_request:
     branches: [main]
@@ -18,7 +20,6 @@ jobs:
           - 2c31cc38a1b37d8f0bc032619930817af4110fb1
           - a26c0dd936becd02a163a805647b7544369e1fdf
           - ad42acaf04663986211898670f184fa9a30fd6d1
-        delivery: [localhost, raw]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +43,6 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
       - name: Existing WebKit localhost test (unchanged)
-        if: matrix.delivery == 'localhost'
         env:
           TB_BROWSER: webkit
         run: |
@@ -50,18 +50,10 @@ jobs:
           trap 'kill $! 2>/dev/null || true' EXIT
           export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
           node "$RUNNER_TEMP/starroad-cold-continue.cjs"
-      - name: Existing WebKit raw.githack test (unchanged)
-        if: matrix.delivery == 'raw'
-        env:
-          TB_BROWSER: webkit
-          TB_BASE: https://raw.githack.com/reverse-shion/tarot-breaker-game/${{ matrix.sha }}
-        run: |
-          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
-          node "$RUNNER_TEMP/starroad-cold-continue.cjs"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: webkit-control-${{ matrix.sha }}-${{ matrix.delivery }}
+          name: webkit-control-${{ matrix.sha }}-localhost
           path: |
             starroad-browser-failure.png
             starroad-native-diagnostic-failure.png
