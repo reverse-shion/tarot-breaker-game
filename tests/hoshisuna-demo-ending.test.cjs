@@ -169,7 +169,7 @@ test("ending uses the exact main key visual with separate story and non-overlapp
   assert.match(ui,/class="hde-art"><img class="hde-keyvisual"/);assert.match(ui,/class="hde-actions" hidden/);
   assert.match(ui,/actions\.hidden=phase!=="end"/);assert.match(ui,/final\.hidden=phase!=="art"&&phase!=="end"/);
   assert.match(ui,/art\.addEventListener\("error",artFallback/);
-  assert.match(css,/grid-template-rows:minmax\(0,1fr\) auto/);
+  assert.match(css,/grid-template-rows:minmax\(0,1fr\) 140px/);
   assert.match(css,/\.hde-keyvisual\{[^}]*object-fit:contain/);
   assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(180px,38%\)/);
 });
