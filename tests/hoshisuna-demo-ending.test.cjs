@@ -210,7 +210,8 @@ test("ending-only fixture is strict and invokes the real runtime with page-memor
     let calls=0;
     const window={TarotDevCheckpoints:cp,TarotDialogueUI:{create(){}},TarotHoshisunaDemoEnding:{preload:async()=>true,createPreviewRecorder:E.createPreviewRecorder,start({record,lock}){calls++;assert.deepEqual(record(),{ok:true,repeat:false});lock();return true;}}};
     vm.runInNewContext(code,{window,location:{pathname:"/hoshisuna-ending-dev.html",search},document:{getElementById:id=>nodes[id]}});
-    await Promise.resolve();await Promise.resolve();
+    // VM promises can settle after two host microtasks; wait for the full event-loop turn.
+    await new Promise(setImmediate);
     if(search===q){assert.equal(nodes["ending-dev-start"].disabled,false);callbacks.click();assert.equal(calls,1);assert(nodes["ending-dev-entry"].hidden);}
     else{assert.equal(nodes["ending-dev-start"].disabled,true);assert.equal(calls,0);}
   }
