@@ -4,7 +4,9 @@
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require("playwright");
 const engine = process.env.TB_BROWSER || "chromium";
-const origin = "http://127.0.0.1:8765";
+const base = process.env.TB_BASE || "http://127.0.0.1:8765";
+const origin = new URL(base).origin;
+const allowedRaw = /^https:\/\/(?:rawcdn\.githack\.com|raw\.githubusercontent\.com)\/reverse-shion\/tarot-breaker-game\//;
 const key = "tarot-breaker:progress-v1";
 const history = ["alenon_prologue","landing_devil_memory","garden_shiopon_meet","garden_lumiere_gate","garden_star_gate_anomaly","garden_star_sand_route_known"];
 (async()=>{
@@ -14,14 +16,14 @@ const history = ["alenon_prologue","landing_devil_memory","garden_shiopon_meet",
   for(const rescued of [false,true]){
    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
    // Intercept only off-origin requests. Local traffic uses native browser caching/networking.
-   await context.route(url=>url.origin!==origin,route=>route.abort());
+   await context.route(url=>url.origin!==origin && !(process.env.TB_BASE && allowedRaw.test(url.href)),route=>route.abort());
    page=await context.newPage();
    page.on("pageerror",e=>console.log("PAGE ERROR",e.message));
    page.on("console",m=>{if(["error","warning"].includes(m.type()))console.log("CONSOLE",m.type(),m.text().slice(0,500));});
    page.on("requestfailed",r=>console.log("REQUEST FAILED",r.url().replace(origin,""),r.failure()?.errorText));
    page.on("response",r=>{if(r.status()>=400)console.log("HTTP",r.status(),r.url().replace(origin,""));});
    const state={version:1,checkpoint:{mapId:"hoshisuna",spawnId:"west_entrance"},companion:"joined_with_shion",completedEvents:[...history,...(rescued?["hoshisuna_caritas_rescued"]:[])]};
-   await page.goto(origin+"/index.html",{waitUntil:"domcontentloaded"});
+   await page.goto(base+"/index.html",{waitUntil:"domcontentloaded"});
    await page.evaluate(({key,state})=>{localStorage.setItem(key,JSON.stringify(state));sessionStorage.clear();},{key,state});
    await page.reload({waitUntil:"domcontentloaded"});
    await page.locator("#continue").click({timeout:60000});
