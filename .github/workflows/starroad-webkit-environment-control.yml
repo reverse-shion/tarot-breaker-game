@@ -1,0 +1,72 @@
+name: Starroad WebKit environment control
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/starroad-webkit-environment-control.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ${{ matrix.environment.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        sha:
+          - 2c31cc38a1b37d8f0bc032619930817af4110fb1
+          - ad42acaf04663986211898670f184fa9a30fd6d1
+        environment:
+          - {os: ubuntu-24.04, protocol: HTTP/1.0, label: linux-http10}
+          - {os: ubuntu-24.04, protocol: HTTP/1.1, label: linux-http11}
+          - {os: macos-15, protocol: HTTP/1.0, label: mac-http10}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d23c4b461fd20386889ec92698bf0b764d692049
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin identical test and exact runtime
+        env:
+          RUNTIME: ${{ matrix.sha }}
+        run: |
+          git show d23c4b461fd20386889ec92698bf0b764d692049:tests/browser/starroad-cold-continue.cjs > "$RUNNER_TEMP/starroad-cold-continue.cjs"
+          node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const hash=crypto.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex");console.log(hash);if(hash!=="d29d1f349b4f0c63729fd11814926ee5052650dcc910e646e065fc7e84d89fac")process.exit(1)' "$RUNNER_TEMP/starroad-cold-continue.cjs"
+          git checkout --detach "$RUNTIME"
+          test "$(git rev-parse HEAD)" = "$RUNTIME"
+          git rev-parse HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install same Playwright release
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          if [ "$RUNNER_OS" = Linux ]; then
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
+          else
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install webkit
+          fi
+      - name: Unchanged WebKit test with isolated static delivery
+        env:
+          TB_BROWSER: webkit
+          HTTP_PROTOCOL: ${{ matrix.environment.protocol }}
+        run: |
+          python3 --version
+          node --version
+          echo "environment=$RUNNER_OS protocol=$HTTP_PROTOCOL"
+          python3 -m http.server 8765 --bind 127.0.0.1 --protocol "$HTTP_PROTOCOL" >"$RUNNER_TEMP/tb-http.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node "$RUNNER_TEMP/starroad-cold-continue.cjs"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: webkit-environment-${{ matrix.sha }}-${{ matrix.environment.label }}
+          path: |
+            starroad-browser-failure.png
+            starroad-native-diagnostic-failure.png
+            ${{ runner.temp }}/tb-http.log
+          if-no-files-found: ignore
