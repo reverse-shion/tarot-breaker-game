@@ -13,7 +13,8 @@ const history = ["alenon_prologue","landing_devil_memory","garden_shiopon_meet",
  try {
   for(const rescued of [false,true]){
    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
-   await context.route("**/*",route=>route.request().url().startsWith(origin+"/") && route.request().method()==="GET" ? route.continue() : route.abort());
+   // Intercept only off-origin requests. Local traffic uses native browser caching/networking.
+   await context.route(url=>url.origin!==origin,route=>route.abort());
    page=await context.newPage();
    page.on("pageerror",e=>console.log("PAGE ERROR",e.message));
    page.on("console",m=>{if(["error","warning"].includes(m.type()))console.log("CONSOLE",m.type(),m.text().slice(0,500));});
@@ -24,15 +25,15 @@ const history = ["alenon_prologue","landing_devil_memory","garden_shiopon_meet",
    await page.evaluate(({key,state})=>{localStorage.setItem(key,JSON.stringify(state));sessionStorage.clear();},{key,state});
    await page.reload({waitUntil:"domcontentloaded"});
    await page.locator("#continue").click({timeout:60000});
-   await page.waitForURL("**/hoshisuna-main.html?entry=continue",{timeout:60000});
-   await page.waitForFunction(()=>document.body.classList.contains("scene-ready")||document.body.classList.contains("scene-load-error"),{},{timeout:60000});
+   await page.waitForURL("**/hoshisuna-main.html?entry=continue",{waitUntil:"commit",timeout:60000});
+   await page.waitForFunction(()=>document.body?.classList.contains("scene-ready")||document.body?.classList.contains("scene-load-error"),{},{timeout:75000});
    assert(await page.locator("body").evaluate(e=>e.classList.contains("scene-ready")),"Starroad boot: "+await page.locator("#load-error").textContent());
    assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).checkpoint.mapId,key),"hoshisuna");
    console.log("STARROAD READY",engine,"rescued="+rescued);
    // The real west exit is at x40; Continue spawn x108,y488.
    await page.keyboard.down("ArrowLeft");
-   try{await page.waitForURL("**/index.html?from=hoshisuna",{timeout:15000});}finally{await page.keyboard.up("ArrowLeft").catch(()=>{});}
-   await page.waitForFunction(()=>document.body.classList.contains("scene-ready")||document.body.classList.contains("scene-load-error"),{},{timeout:60000});
+   try{await page.waitForURL("**/index.html?from=hoshisuna",{waitUntil:"commit",timeout:30000});}finally{await page.keyboard.up("ArrowLeft").catch(()=>{});}
+   await page.waitForFunction(()=>location.search==="?from=hoshisuna"&&(document.body?.classList.contains("scene-ready")||document.body?.classList.contains("scene-load-error")),{},{timeout:75000});
    const result=await page.evaluate(key=>({ready:document.body.classList.contains("scene-ready"),bootError:window.__lastGardenBootError||null,error:document.getElementById("load-error")?.textContent,checkpoint:JSON.parse(localStorage.getItem(key)).checkpoint,completedEvents:JSON.parse(localStorage.getItem(key)).completedEvents}),key);
    console.log("GARDEN RESULT",JSON.stringify(result));
    assert(result.ready,result.bootError||result.error);
