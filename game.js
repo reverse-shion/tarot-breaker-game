@@ -803,6 +803,7 @@
     const from = playerRef();
     const next = controls.step(from, dt, SPEED);
     if (eastPassageAttempt) showEastPassageDialogue();
+    if (enteringGardenRuntime && !params.has("dev")) window.TarotTransitionDebug?.sample("east",from,next,dt,!!eastPassage?.crossesEastExit(from,next),controls.state.cancelReason,`follow=${shiopon.following} hidden=${shiopon.hidden} lock=${!!sceneLockOwner} suspended=${controls.state.suspended}`);
 
     // A proximity event can begin inside the wrapped controls.step call.
     if (stageMotions.shion) {
@@ -843,6 +844,7 @@
           window.TarotDialogue?.getState?.().active || !shiopon.following || shiopon.hidden) {
         player.x = from.x * scale.x;
         player.y = from.y * scale.y;
+        window.TarotTransitionDebug?.report("east: guard "+[eastPassageDialogueActive&&"passage-dialogue",sceneLockOwner&&"scene-lock",outsideInteraction&&"interaction",controls.state.suspended&&"suspended",window.TarotDialogue?.getState?.().active&&"dialogue",!shiopon.following&&"not-following",shiopon.hidden&&"companion-hidden"].filter(Boolean).join(","));
         controls.cancel("starroad-passage-unavailable");
         return;
       }
@@ -850,15 +852,20 @@
       let departed = false;
       try {
         const loaded = window.TarotProgressCore.createProgress().load();
+        if (loaded.status !== "valid") window.TarotTransitionDebug?.report("east: save-"+loaded.status);
+        else if (loaded.state.companion !== "joined_with_shion") window.TarotTransitionDebug?.report("east: saved-companion-mismatch");
         if (loaded.status === "valid" && loaded.state.companion === "joined_with_shion") {
           const issued = eastPassage.issueDeparture(window.TarotProgressResume, window.sessionStorage,
             loaded.state, () => window.crypto.randomUUID());
           if (issued.ok) {
             leavingMap = true;
-            departed = window.TarotRuntimeEntry.navigate("./hoshisuna-main.html?from=garden").ok;
-          }
+            const navigationResult = window.TarotRuntimeEntry.navigate("./hoshisuna-main.html?from=garden");
+            departed = navigationResult.ok;
+            window.TarotTransitionDebug?.report(departed?"east: navigation-issued":"east: "+navigationResult.reason);
+          } else window.TarotTransitionDebug?.report("east: "+issued.reason);
         }
       } catch (error) {
+        window.TarotTransitionDebug?.report("east: exception "+(error?.name||"Error"));
         console.warn("[Starroad] departure unavailable", error);
       }
       departingForStarroad = departed;

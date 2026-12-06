@@ -59,11 +59,16 @@
     return progress.completeEvent(rescue,checkpoint).persisted;
   }
   function departToGarden(){
+    if(!settled) root.TarotTransitionDebug?.report("west: arrival-not-settled");
     if(!settled) return false;
     const current=read();
+    if(!atStarroad(current)) root.TarotTransitionDebug?.report("west: checkpoint-mismatch");
     if(!atStarroad(current)) return false;
     const issued=root.TarotStarroadReturn.issueReturn(handoff,root.sessionStorage,current,()=>crypto.randomUUID());
-    return issued.ok && root.TarotRuntimeEntry.navigate("./index.html?from=hoshisuna").ok;
+    if(!issued.ok){root.TarotTransitionDebug?.report("west: "+issued.reason);return false;}
+    const navigationResult=root.TarotRuntimeEntry.navigate("./index.html?from=hoshisuna");
+    root.TarotTransitionDebug?.report(navigationResult.ok?"west: navigation-issued":"west: "+navigationResult.reason);
+    return navigationResult.ok;
   }
   function recordEnding(){
     if(!settled) return {ok:false};

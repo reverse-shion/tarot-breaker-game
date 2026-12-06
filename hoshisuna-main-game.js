@@ -854,6 +854,7 @@
     const from = playerRef();
     const next = controls.step(from, dt, SPEED);
     if (eastPassageAttempt) showEastPassageDialogue();
+    if (window.TarotHoshisunaEntry?.publicMode) window.TarotTransitionDebug?.sample("west",from,next,dt,!!window.TarotStarroadReturn?.crossesWestExit(from,next),controls.state.cancelReason,`follow=${shiopon.following} hidden=${shiopon.hidden} lock=${!!sceneLockOwner} suspended=${controls.state.suspended}`);
 
     // A proximity event can begin inside the wrapped controls.step call.
     if (stageMotions.shion) {
@@ -922,8 +923,8 @@
         controls.cancel("starroad-return");
         leavingMap = true;
         try { departed = window.TarotHoshisunaEntry.departToGarden(); }
-        catch(error) { console.warn("[Starroad] return unavailable",error); }
-      }
+        catch(error) { window.TarotTransitionDebug?.report("west: exception "+(error?.name||"Error")); console.warn("[Starroad] return unavailable",error); }
+      } else window.TarotTransitionDebug?.report("west: guard "+[sceneLockOwner&&"scene-lock",outsideInteraction&&"interaction",controls.state.suspended&&"suspended",caritasInvocation.locked&&"battle-lock",!shiopon.following&&"not-following",shiopon.hidden&&"companion-hidden",!document.body.classList.contains("scene-ready")&&"scene-not-ready"].filter(Boolean).join(","));
       if (!departed) {
         leavingMap = false;
         controls.cancel("starroad-return-unavailable");
