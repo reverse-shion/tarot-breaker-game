@@ -2674,6 +2674,8 @@
         gardenExitRef = {...southExitRef};
       } else if (gardenResumeDev || gardenResumePublic) {
         const session = gardenResumePublic ? window.TarotGardenContinueTransit : window.TarotGardenDevTransit;
+        if (returningFromStarroad && !session?.ok)
+          throw new Error("garden-return-receive: " + (session?.reason || "missing-public-session"));
         if (!session?.ok || session.context?.mapId !== "star_gate_garden" ||
             session.context?.spawnId !== "south_gate" || session.spawn?.x !== 724 || session.spawn?.y !== 944 ||
             !collision.isWalkable(session.spawn.x, session.spawn.y) || session.spawn.y >= southExitRef.y - 8)
@@ -2801,18 +2803,21 @@
         if (document.body.classList.contains("scene-load-error")) return;
         if (returningFromStarroad) {
           const east = window.TarotGardenResume.EAST_SPAWN;
+          const readiness = {
+            assetsReady: ready && map.complete && map.naturalWidth > 0,
+            collisionReady: !!collision,
+            spawnResolved: refDistance(playerRef(),east.player) < 0.01,
+            historyRestored: window.TarotStarGatePublic?.getState()?.restored === true && window.TarotDialogue?.getState()?.lumiereDone === true,
+            companionPlaced: shiopon.following && !shiopon.hidden && isWalkableRef(shioponRef().x,shioponRef().y),
+            arrivalSettled: running && document.body.classList.contains("scene-rendered"),
+          };
           const arrived = window.TarotGardenPublicContinue.settleReturn(window.TarotGardenContinueTransit, {
-            sessionStorage: window.sessionStorage,
-            readiness: {
-              assetsReady: ready && map.complete && map.naturalWidth > 0,
-              collisionReady: !!collision,
-              spawnResolved: refDistance(playerRef(),east.player) < 0.01,
-              historyRestored: window.TarotStarGatePublic?.getState()?.restored === true && window.TarotDialogue?.getState()?.lumiereDone === true,
-              companionPlaced: shiopon.following && !shiopon.hidden && isWalkableRef(shioponRef().x,shioponRef().y),
-              arrivalSettled: running && document.body.classList.contains("scene-rendered"),
-            },
+            sessionStorage: window.sessionStorage, readiness,
           });
-          if (!arrived.ok) throw new Error(arrived.reason || "garden-return-save-failed");
+          if (!arrived.ok) {
+            const missing = Object.keys(readiness).filter(key => readiness[key] !== true);
+            throw new Error((arrived.reason || "garden-return-save-failed") + (missing.length ? ": " + missing.join(", ") : ""));
+          }
         }
         clearTimeout(window.gardenArrivalTimeout);
       }
@@ -2840,7 +2845,9 @@
       document.body.classList.add("scene-load-error");
       const loadError = document.getElementById("load-error");
       if (loadError) {
-        loadError.textContent = "読み込みに失敗しました。再読み込みしてください。";
+        loadError.textContent = returningFromStarroad
+          ? "読み込みに失敗しました。再読み込みしてください。\n（帰還: " + window.__lastGardenBootError + "）"
+          : "読み込みに失敗しました。再読み込みしてください。";
         loadError.hidden = false;
       }
     }

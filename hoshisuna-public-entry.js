@@ -8,11 +8,10 @@
   const arrival = location.search === "?from=garden";
   const continueUrl = location.search === "?entry=continue";
   const progress = root.TarotProgressCore.createProgress();
-  const reloading = root.performance?.getEntriesByType?.("navigation")[0]?.type === "reload";
-  const saved = reloading ? progress.load() : null;
-  const resume = continueUrl || (arrival && reloading && saved?.status === "valid" && atStarroad(saved.state));
-  const checkpointReload = resume && reloading && saved?.status === "valid" && atStarroad(saved.state);
-  if (!(arrival || continueUrl) || (!checkpointReload && !root.TarotRuntimeEntry.requireInternal({title:"./index.html"}).ok)) {
+  // Like the other public maps, a reload must return to Title. Only a
+  // fresh one-shot internal entry can open the runtime; Continue owns resume.
+  const resume = continueUrl;
+  if (!(arrival || continueUrl) || !root.TarotRuntimeEntry.requireInternal({title:"./index.html"}).ok) {
     root.__tarotRuntimeEntryRejected = true;
     if (!(arrival || continueUrl)) location.replace("./index.html");
     return;
