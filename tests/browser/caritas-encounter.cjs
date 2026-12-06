@@ -67,10 +67,124 @@ async function verifyChoice(page,label){
  console.log("CHOICE PASS",label,JSON.stringify(await state(page)));
  await page.screenshot({path:"caritas-"+label+".png"});
 }
+
+// A separate integration job extends (does not replace) the passed encounter
+// assertions. All battle actions are normal UI clicks; no battle injection.
+const full=process.env.TB_BATTLE_ENDING==="1";
+async function advanceUntil(page,label,predicate,timeout=180000){
+ const until=Date.now()+timeout;
+ while(Date.now()<until){
+  const snapshot=await state(page);
+  if(predicate(snapshot))return snapshot;
+  assert(!snapshot.encounter?.saveBlocked&&!snapshot.encounter?.recovery,label+" save recovery");
+  const button=page.locator("#dialogue-advance");
+  if(await button.isVisible())await button.click({timeout:5000});
+  await page.waitForTimeout(220);
+ }
+ throw Error(label+" timed out "+JSON.stringify(await state(page)));
+}
+async function walkRescued(page,target,ending=false){
+ const origin=(await state(page)).stage.actors.shion,route=navigator.findPath(origin,target);
+ assert(route,"missing rescued route");
+ let from=origin;
+ for(const end of route.points.slice(1)){
+  const n=Math.max(1,Math.ceil(dist(from,end)/65));
+  for(let i=1;i<=n;i++){
+   const q={x:from.x+(end.x-from.x)*i/n,y:from.y+(end.y-from.y)*i/n};
+   if(dist((await state(page)).stage.actors.shion,q)<=9)continue;
+   await tap(page,q);
+   await page.waitForFunction(({q,ending})=>{
+    const p=window.TarotStage.getState().actors.shion;
+    return Math.hypot(p.x-q.x,p.y-q.y)<=9||(ending&&!!document.getElementById("hoshi-demo-ending"));
+   },{q,ending},{timeout:15000});
+   if(await page.locator("#hoshi-demo-ending").count())return;
+  }
+  from=end;
+ }
+}
+async function verifyBattleEnding(page){
+ // Only record event names, not inject, accelerate or intercept the music.
+ await page.evaluate(()=>{
+  window.__qaAudioEvents=[];
+  for(const name of ["hoshisuna-battle-start","hoshisuna-battle-stop","hoshisuna-victory-start","hoshisuna-victory-fade","hoshisuna-victory-stop","hoshisuna-field-return-cue"]){
+   window.addEventListener("tarot-breaker:"+name,()=>window.__qaAudioEvents.push(name));
+  }
+ });
+ await page.locator("#caritas-interaction-inspect").click();
+ await advanceUntil(page,"intro and manifestation",s=>s.encounter?.story==="battle"&&!s.encounter.dialogueBusy&&!s.encounter.committing);
+ await page.screenshot({path:"caritas-battle-ready.png"});
+ const readings=[
+  ["近づくことへの怖さを受け止める","その場に留まる","自分の怖さも打ち明ける"],
+  ["途切れた声に耳を澄ます","一歩踏み込む","自分の怖さも打ち明ける"],
+  ["踏みとどまる意志を信じる","一歩踏み込む","今してほしいことを尋ねる"]
+ ];
+ for(let i=0;i<readings.length;i++){
+  await page.locator(".cb-read").click({timeout:20000});
+  for(let j=0;j<3;j++){
+   await page.locator(".cb-completion-card").nth(j).click({timeout:10000});
+   await page.getByRole("button",{name:readings[i][j],exact:true}).click({timeout:10000});
+  }
+  await page.locator(".cb-completion-send").click({timeout:10000});
+  const s=await advanceUntil(page,"reading "+(i+1),s=>s.encounter?.story==="battle"&&s.encounter.battle.turn===i+1&&!s.encounter.committing&&!s.encounter.dialogueBusy);
+  console.log("READING PASS",JSON.stringify(s.encounter.battle));
+ }
+ const finisher=(await state(page)).encounter.battle;
+ assert.equal(finisher.phase,"finisher");assert.equal(finisher.resonance,100);assert(finisher.dark<=25);
+ await page.locator(".cb-skill").click({timeout:10000});
+ const rescued=await advanceUntil(page,"finisher and rescue",s=>s.encounter?.done===true,240000);
+ assert.equal(rescued.encounter.story,"complete");
+ assert.equal(rescued.encounter.special.completed,true);
+ const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+ assert.deepEqual(saved.completedEvents,[...history,"hoshisuna_caritas_rescued"]);
+ const cues=await page.evaluate(()=>window.__qaAudioEvents);
+ assert(cues.includes("hoshisuna-battle-start"));
+ assert(cues.includes("hoshisuna-victory-start"));
+ assert(cues.includes("hoshisuna-field-return-cue"));
+ assert(cues.indexOf("hoshisuna-battle-start")<cues.indexOf("hoshisuna-victory-start"));
+ assert(cues.indexOf("hoshisuna-victory-start")<cues.indexOf("hoshisuna-field-return-cue"));
+ console.log("RESCUE PASS",JSON.stringify({saved,cues}));
+ await page.screenshot({path:"caritas-rescued.png"});
+ // Update only the test-side path planner for the now-cleared body.
+ api.setActive(false);
+ // Leave the ending zone before entering it, just as a player would.
+ await walkRescued(page,{x:1080,y:340});
+ await walkRescued(page,{x:1025,y:207},true);
+ const ending=page.locator("#hoshi-demo-ending");
+ await ending.waitFor({state:"visible",timeout:20000});
+ // Advance authored dialogue only. Let the complete ending timing run.
+ const deadline=Date.now()+90000;
+ while(Date.now()<deadline&&(await ending.getAttribute("data-phase"))!=="end"){
+  const phase=await ending.getAttribute("data-phase");
+  if(["line1","line2"].includes(phase)&&await page.locator("#dialogue-advance").isVisible())
+   await page.locator("#dialogue-advance").click({timeout:5000});
+  await page.waitForTimeout(220);
+ }
+ assert.equal(await ending.getAttribute("data-phase"),"end");
+ assert.equal(await ending.locator(".hde-blessing").getAttribute("aria-hidden"),"false");
+ assert.equal(await ending.locator(".hde-blessing").textContent(),"その選択に星の導きがあらんことを");
+ assert.equal(await ending.locator(".hde-skip").isVisible(),false);
+ assert(await ending.locator(".hde-title").isEnabled());
+ const final=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+ assert.deepEqual(final.checkpoint,{mapId:"hoshisuna",spawnId:"cave_approach"});
+ assert.deepEqual(final.completedEvents,[...history,"hoshisuna_caritas_rescued","hoshisuna_demo_ending_reached"]);
+ console.log("ENDING PASS",JSON.stringify(final));
+ await page.screenshot({path:"caritas-ending.png"});
+ await ending.locator(".hde-title").click();
+ await page.waitForURL("**/index.html",{timeout:30000});
+ await page.locator("#continue").click({timeout:60000});
+ await page.waitForURL("**/hoshisuna-main.html?entry=continue",{waitUntil:"commit",timeout:60000});
+ await page.waitForFunction(()=>document.body.classList.contains("scene-ready"),null,{timeout:75000});
+ await page.waitForFunction(()=>window.CaritasEncounterDebug?.getState().done===true,null,{timeout:15000});
+ assert.equal(await page.locator("#hoshi-demo-ending").count(),0,"ending auto-triggered after Continue");
+ assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),final);
+ console.log("ENDING CONTINUE PASS",JSON.stringify(await state(page)));
+ await page.screenshot({path:"caritas-ending-continue.png"});
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
-  for(const mode of ["preview","public-continue"]){
+  for(const mode of (full?["public-continue"]:["preview","public-continue"])){
    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
    const blocked=[],errors=[];
    await context.route("**/*",route=>{
@@ -104,6 +218,7 @@ async function verifyChoice(page,label){
     await tap(page,{x:1048,y:345});
     await verifyChoice(page,mode+"-repeat");
     assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),before,"Progress changed before rescue");
+    if(full)await verifyBattleEnding(page);
     assert.deepEqual(errors,[],"uncaught page errors");
     assert.deepEqual(blocked.filter(s=>/POST|gemini|generativelanguage|openai/i.test(s)),[],"AI/network attempt");
     console.log("SCOPED BROWSER PASS",mode,"external-blocked",JSON.stringify(blocked));
