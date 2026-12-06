@@ -27,10 +27,10 @@ function setup(completed=true){
   return {state,storage,sessionStorage,options,issue:()=>Return.issueReturn(Resume,sessionStorage,state,createToken,now)};
 }
 test("only the walkable Starroad west path crosses the return line, never the arrival or opposite direction",()=>{
-  const a={x:52,y:488},b={x:30,y:488};
+  const a={x:77,y:488},b={x:55,y:488};
   assert(road.segmentClear(a,b));
   assert.equal(Return.crossesWestExit(a,b),true);
-  for(const [from,to] of [[b,a],[a,a],[{x:108,y:488},a],[{x:52,y:453},{x:30,y:453}],[{x:52,y:507},{x:30,y:507}],[null,b]])
+  for(const [from,to] of [[b,a],[a,a],[{x:108,y:488},a],[{x:77,y:453},{x:55,y:453}],[{x:77,y:507},{x:55,y:507}],[null,b]])
     assert.equal(Return.crossesWestExit(from,to),false);
   const {player,companion,direction}=Garden.EAST_SPAWN;
   assert.equal(direction,"left");
@@ -87,4 +87,43 @@ test("runtime uses westbound footpoints, locked-state checks and settled Garden 
   assert.match(entry,/navigate\("\.\/index\.html\?from=hoshisuna"\)/);
   assert.match(html,/fromStarroad[\s\S]*requireInternal/);
   assert.match(dest,/scene-rendered[\s\S]*settleReturn\(/);
+});
+
+test("reported west-edge tap reaches the new exit before controls report arrived",()=>{
+  const {createControls}=require("../controls.js");
+  const start=East.STARROAD_SPAWN.player, target={x:44.5,y:482.8};
+  assert.deepEqual(Return.WEST_LINE,{x:65,minY:454,maxY:506});
+  assert.deepEqual(start,{x:108,y:488});
+  assert(road.segmentClear(start,target));
+  assert(road.isWalkable(65,482.8));
+  for(const dt of [0.016,0.033,0.05]){
+    const controls=createControls(road,Nav.createNavigator(road,16));
+    assert(controls.tap(target,start));
+    let pos={...start},crossed=false;
+    for(let i=0;i<200;i++){
+      const next=controls.step(pos,dt,155);
+      if(next.moving&&Return.crossesWestExit(pos,next)) {crossed=true;break;}
+      if(!next.moving)break;
+      pos=next;
+    }
+    assert(crossed,"tap must request return before arrival cancellation at dt="+dt);
+  }
+});
+test("new west line does not trigger on idle, inward movement, companion position or interior taps",()=>{
+  const {createControls}=require("../controls.js");
+  const {player,companion}=East.STARROAD_SPAWN;
+  assert(player.x>Return.WEST_LINE.x);
+  assert.equal(Return.crossesWestExit(player,player),false);
+  assert.equal(Return.crossesWestExit(companion,player),false);
+  assert.equal(Return.crossesWestExit({x:64,y:488},{x:63,y:488}),false);
+  assert.equal(Return.crossesWestExit({x:64,y:488},{x:66,y:488}),false);
+  const controls=createControls(road,Nav.createNavigator(road,16));
+  assert(controls.tap({x:78,y:488},player));
+  let pos={...player};
+  for(let i=0;i<200;i++){
+    const next=controls.step(pos,0.05,155);
+    assert.equal(Return.crossesWestExit(pos,next),false);
+    if(!next.moving)break;
+    pos=next;
+  }
 });

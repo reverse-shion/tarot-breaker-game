@@ -30,7 +30,7 @@
   }
   function sample(direction,from,to,dt,crossed,cancelReason,flags){
     try{
-      const x=direction==="west"?40:1398;
+      const x=direction==="west"?(root.TarotStarroadReturn?.WEST_LINE.x??65):1398;
       near=Math.min(Math.abs(from.x-x),Math.abs(to.x-x))<=80;
       if(!near)return;
       const xy=p=>Number(p.x).toFixed(1)+","+Number(p.y).toFixed(1);
