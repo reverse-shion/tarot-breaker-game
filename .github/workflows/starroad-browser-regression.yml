@@ -1,0 +1,40 @@
+name: Starroad browser regression
+on:
+  pull_request:
+    branches: [main, fix/starroad-garden-return-20261205]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser QA tools outside repository
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+      - name: Real browser Continue and Garden return (isolated localhost)
+        env:
+          TB_BROWSER: ${{ matrix.browser }}
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/tb-http.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node tests/browser/starroad-cold-continue.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: starroad-failure-${{ matrix.browser }}
+          path: starroad-browser-failure.png
+          if-no-files-found: ignore
