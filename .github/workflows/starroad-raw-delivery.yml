@@ -1,0 +1,33 @@
+name: Starroad RawGitHack delivery audit
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ad42acaf04663986211898670f184fa9a30fd6d1
+      - name: Compare owner-tested raw.githack responses to exact source
+        shell: bash
+        run: |
+          set -u
+          base='https://raw.githack.com/reverse-shion/tarot-breaker-game/ad42acaf04663986211898670f184fa9a30fd6d1'
+          failed=0
+          for spec in 'index.html?from=hoshisuna' 'index.html' 'hoshisuna-main.html?entry=continue' 'game.js?v=garden-arrival-v1-lumiere-sway-v1-return-diagnostic1' 'hoshisuna-public-entry.js?v=title-reload1' 'garden-dev-bootstrap.js?v=phase-2a-5c-1' 'garden-public-continue.js?v=phase-2a-6c-garden'; do
+            file="${spec%%\?*}"
+            tmp="$(mktemp)"
+            echo "DELIVERY $spec"
+            if curl --silent --show-error --fail --location --max-time 20 --output "$tmp" --write-out 'status=%{http_code} final=%{url_effective} time=%{time_total}\n' "$base/$spec"; then
+              if cmp -s "$file" "$tmp"; then echo "EXACT SOURCE MATCH"; else echo "SOURCE MISMATCH $file"; failed=1; fi
+            else
+              echo "FETCH FAILED $spec"
+              failed=1
+            fi
+            rm -f "$tmp"
+          done
+          exit "$failed"
