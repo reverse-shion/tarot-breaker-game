@@ -70,3 +70,22 @@ test('rescued Caritas presentation is suppressed before the first scene reveal w
  assert.match(scene,/body\.caritas-resume-hidden \.hoshi-caritas\{display:none!important\}/);
  assert.doesNotMatch(initial,/caritas-departed|saveRescue\(|setActive\(/);
 });
+
+test('rescued Continue suppresses the independent Canvas silhouette before encounter completion',()=>{
+ const paint=fn(variant,'paintCaritasMiasma','drawActors');
+ const run=new Function('hoshisunaIsolated','caritasAbyss','document','caritasAbyssMasks','caritasAbyssOrigin','scale','ctx',paint+'\npaintCaritasMiasma();');
+ function exercise(classes=[],phase='edge',isolated=true){
+  const draws=[],actor={dataset:{worldX:'950.5',worldY:'166.6',worldW:'125',worldH:'96'},querySelector:()=>({})};
+  let maskReads=0;
+  run(isolated,{phase,opacity:0,clock:0},
+   {body:{classList:{contains:name=>classes.includes(name)}},querySelector:()=>actor},
+   ()=>{maskReads++;return {edge:'edge',flood:['heart']};},
+   ()=>({x:0,y:0}),{x:1,y:1},{save(){},restore(){},drawImage(...args){draws.push(args);}});
+  return {maskReads,draws:draws.map(a=>a[0])};
+ }
+ assert.deepEqual(exercise(['caritas-resume-hidden']),{maskReads:0,draws:[]});
+ assert.deepEqual(exercise(['caritas-departed']),{maskReads:0,draws:[]});
+ assert.deepEqual(exercise([],'cleared'),{maskReads:0,draws:[]});
+ assert.deepEqual(exercise([],'edge',false),{maskReads:0,draws:[]});
+ assert.deepEqual(exercise(),{maskReads:1,draws:['edge','heart']});
+});

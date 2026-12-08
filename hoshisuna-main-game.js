@@ -2699,6 +2699,7 @@
   }
   function paintCaritasMiasma(){
     if(!hoshisunaIsolated||caritasAbyss.phase==="cleared"||
+       document.body.classList.contains("caritas-resume-hidden")||
        document.body.classList.contains("caritas-departed"))return;
     const actor=document.querySelector(".hoshi-caritas");
     const image=actor?.querySelector("img");
