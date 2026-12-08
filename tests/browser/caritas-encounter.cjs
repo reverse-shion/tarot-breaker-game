@@ -92,6 +92,62 @@ async function verifyChoice(page,label){
 // A separate integration job extends (does not replace) the passed encounter
 // assertions. All battle actions are normal UI clicks; no battle injection.
 const full=process.env.TB_BATTLE_ENDING==="1";
+const gardenAudio=process.env.TB_GARDEN_AUDIO==="1";
+// Test-only native media observer. Preserve real elements and original play promise.
+async function installAudioTrace(context){
+ await context.addInitScript(()=>{
+  if(!location.pathname.endsWith("/hoshisuna-main.html"))return;
+  const tracks=[],trace=[],now=()=>Math.round(performance.now());
+  const classify=a=>/re-sonance-breaker\.mp3/i.test(a.src)?"battle":/Courage(?:%20| )to(?:%20| )Begin(?:%20| )Again/i.test(a.src)?"victory":/hoshisuna-star-memory-time-prayer/i.test(a.src)?"field":null;
+  const snapshot=a=>({track:classify(a),t:now(),time:a.currentTime,paused:a.paused,muted:a.muted,volume:a.volume,ready:a.readyState,network:a.networkState,seeking:a.seeking,error:a.error?.code??null,hidden:document.hidden,enabled:window.TarotAudio?.enabled??null});
+  function record(a,event,detail=null){if(!classify(a))return;trace.push({...snapshot(a),event,detail});if(trace.length>6000)trace.shift();}
+  const NativeAudio=window.Audio;
+  window.Audio=new Proxy(NativeAudio,{construct(target,args,newTarget){
+   const a=Reflect.construct(target,args,newTarget);
+   tracks.push(a);
+   for(const e of ["play","playing","pause","waiting","stalled","error","loadedmetadata","canplay","seeking","seeked","volumechange","ended"])a.addEventListener(e,()=>record(a,e));
+   return a;
+  }});
+  const original=HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play=function(...args){
+   record(this,"play-called");
+   let result;
+   try{result=Reflect.apply(original,this,args);}catch(e){record(this,"play-threw",e?.name);throw e;}
+   if(result?.then)result.then(()=>record(this,"play-resolved"),e=>record(this,"play-rejected",e?.name));
+   return result;
+  };
+  for(const event of ["interaction-start","hoshisuna-transition-start","hoshisuna-battle-start","hoshisuna-victory-start","hoshisuna-field-return-cue","hoshisuna-battle-stop"])window.addEventListener("tarot-breaker:"+event,()=>tracks.forEach(a=>record(a,"cue:"+event)));
+  window.__qaNativeAudio={read:()=>({tracks:tracks.filter(classify).map(snapshot),trace:trace.slice()})};
+  setInterval(()=>tracks.forEach(a=>record(a,"sample")),250);
+ });
+}
+async function audioEvidence(page,label){
+ const data=await page.evaluate(()=>window.__qaNativeAudio?.read());
+ if(!data)throw Error("Missing native audio trace: "+label);
+ console.log("NATIVE AUDIO TRACE",JSON.stringify({label,tracks:data.tracks,events:data.trace.filter(x=>x.event!=="sample"),samples:data.trace.filter(x=>x.event==="sample").slice(-12)}));
+ return data;
+}
+function advancing(data,track,after=0){
+ const samples=data.trace.filter(x=>x.track===track&&x.event==="sample"&&x.t>=after&&!x.paused&&!x.muted&&x.volume>0&&x.ready>=2&&!x.seeking);
+ return samples.some((a,i)=>samples.slice(i+1).some(b=>b.t-a.t>=200&&b.time-a.time>=.12));
+}
+async function waitNativeAudio(page,track,label,afterCue=null){
+ const until=Date.now()+12000;
+ while(Date.now()<until){
+  const data=await page.evaluate(()=>window.__qaNativeAudio?.read());
+  if(data){
+   const cue=afterCue?data.trace.find(x=>x.event==="cue:"+afterCue):null;
+   if((!afterCue||cue)&&advancing(data,track,cue?.t??0)){
+    await audioEvidence(page,label);
+    console.log("NATIVE TRANSPORT PASS",label);
+    return;
+   }
+  }
+  await page.waitForTimeout(250);
+ }
+ await audioEvidence(page,label);
+ throw Error("Native transport did not advance unmuted: "+label);
+}
 async function advanceUntil(page,label,predicate,timeout=180000){
  const until=Date.now()+timeout;
  while(Date.now()<until){
@@ -134,6 +190,7 @@ async function verifyBattleEnding(page){
  await page.locator("#caritas-interaction-inspect").click();
  await advanceUntil(page,"intro and manifestation",s=>s.encounter?.story==="battle"&&!s.encounter.dialogueBusy&&!s.encounter.committing);
  await page.screenshot({path:"caritas-battle-ready.png"});
+ if(gardenAudio)await waitNativeAudio(page,"battle","garden-B battle","hoshisuna-battle-start");
  const readings=[
   ["近づくことへの怖さを受け止める","その場に留まる","自分の怖さも打ち明ける"],
   ["途切れた声に耳を澄ます","一歩踏み込む","自分の怖さも打ち明ける"],
@@ -164,6 +221,12 @@ async function verifyBattleEnding(page){
  assert(cues.indexOf("hoshisuna-battle-start")<cues.indexOf("hoshisuna-victory-start"));
  assert(cues.indexOf("hoshisuna-victory-start")<cues.indexOf("hoshisuna-field-return-cue"));
  console.log("RESCUE PASS",JSON.stringify({saved,cues}));
+ if(gardenAudio){
+  const data=await audioEvidence(page,"garden-B rescue");
+  const victory=data.trace.find(x=>x.event==="cue:hoshisuna-victory-start");
+  assert(victory&&advancing(data,"victory",victory.t),"Victory native transport not observed advancing unmuted");
+  await waitNativeAudio(page,"field","garden-B map restoration","hoshisuna-field-return-cue");
+ }
  await page.screenshot({path:"caritas-rescued.png"});
  // Update only the test-side path planner for the now-cleared body.
  api.setActive(false);
@@ -265,9 +328,10 @@ async function verifyBattleEnding(page){
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
-  for(const mode of (full?["public-continue"]:["preview","public-continue"])){
+  for(const mode of (gardenAudio?["garden-route"]:full?["public-continue"]:["preview","public-continue"])){
    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
    const blocked=[],errors=[];
+   if(gardenAudio)await installAudioTrace(context);
    await context.route("**/*",route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin!==base||!["GET","HEAD"].includes(req.method())){blocked.push(req.method()+" "+req.url());return route.abort();}
@@ -280,16 +344,27 @@ async function verifyBattleEnding(page){
      await page.goto(base+"/hoshisuna-main.html"+query,{waitUntil:"domcontentloaded"});
     }else{
      await page.goto(base+"/index.html",{waitUntil:"domcontentloaded"});
-     await page.evaluate(({key,history})=>{localStorage.setItem(key,JSON.stringify({version:1,checkpoint:{mapId:"hoshisuna",spawnId:"west_entrance"},companion:"joined_with_shion",completedEvents:history}));sessionStorage.clear();},{key,history});
+     await page.evaluate(({key,history,gardenAudio})=>{localStorage.setItem(key,JSON.stringify({version:1,checkpoint:gardenAudio?{mapId:"star_gate_garden",spawnId:"east_gate"}:{mapId:"hoshisuna",spawnId:"west_entrance"},companion:"joined_with_shion",completedEvents:history}));sessionStorage.clear();},{key,history,gardenAudio});
      await page.reload({waitUntil:"domcontentloaded"});
      await page.locator("#continue").click({timeout:60000});
-     await page.waitForURL("**/hoshisuna-main.html?entry=continue",{waitUntil:"commit",timeout:60000});
+     if(gardenAudio){
+      await page.waitForURL("**/index.html?entry=continue",{waitUntil:"commit",timeout:60000});
+      await page.waitForFunction(()=>document.body?.classList.contains("scene-ready"),null,{timeout:75000});
+      const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+      assert.deepEqual(saved.checkpoint,{mapId:"star_gate_garden",spawnId:"east_gate"});
+      // Real movement across authored B line, no forced navigation.
+      await page.keyboard.down("ArrowRight");
+      try{await page.waitForURL("**/hoshisuna-main.html?from=garden",{waitUntil:"commit",timeout:60000});}
+      finally{await page.keyboard.up("ArrowRight").catch(()=>{});}
+      console.log("GARDEN B ENTRY PASS");
+     }else await page.waitForURL("**/hoshisuna-main.html?entry=continue",{waitUntil:"commit",timeout:60000});
     }
     await boot(page);
     assert(await page.locator(".hoshi-caritas").isVisible(),"unrescued Caritas must remain visible");
     const before=await page.evaluate(key=>localStorage.getItem(key),key);
     console.log("READY",mode,JSON.stringify(await state(page)));
     await walk(page,{x:1055,y:365});
+    if(gardenAudio)await waitNativeAudio(page,"field","garden-B initial map");
     assert.equal((await state(page)).encounter.story,"idle");
     await tap(page,{x:1048,y:345});
     await verifyChoice(page,mode+"-first");
@@ -300,11 +375,12 @@ async function verifyBattleEnding(page){
     await tap(page,{x:1048,y:345});
     await verifyChoice(page,mode+"-repeat");
     assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),before,"Progress changed before rescue");
-    if(full)await verifyBattleEnding(page);
+    if(full||gardenAudio)await verifyBattleEnding(page);
     assert.deepEqual(errors,[],"uncaught page errors");
     assert.deepEqual(blocked.filter(s=>/POST|gemini|generativelanguage|openai/i.test(s)),[],"AI/network attempt");
     console.log("SCOPED BROWSER PASS",mode,"external-blocked",JSON.stringify(blocked));
    }catch(e){
+    if(gardenAudio)await audioEvidence(page,"failure").catch(()=>{});
     console.log("FAILED",mode,page.url(),JSON.stringify(await state(page).catch(()=>null)),JSON.stringify(errors),JSON.stringify(blocked));
     await page.screenshot({path:"caritas-"+mode+"-failure.png",timeout:5000}).catch(()=>{});throw e;
    }finally{await context.close();}

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [encounter, battle-ending]
+        scope: [encounter, battle-ending, garden-audio]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +39,7 @@ jobs:
       - name: Play actual encounter through touch input
         env:
           TB_BATTLE_ENDING: ${{ matrix.scope == 'battle-ending' && '1' || '0' }}
+          TB_GARDEN_AUDIO: ${{ matrix.scope == 'garden-audio' && '1' || '0' }}
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >"$RUNNER_TEMP/tb-http.log" 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
