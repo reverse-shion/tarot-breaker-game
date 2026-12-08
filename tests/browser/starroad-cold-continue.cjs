@@ -30,6 +30,38 @@ const history = ["alenon_prologue","landing_devil_memory","garden_shiopon_meet",
   console.log("QA MODE",nativeLocal?"native-local-deny-proxy":"original-routed",engine);
   for(const rescued of [false,true]){
    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+   // Local diagnostic only. Observe the native entry-envelope reads/writes;
+   // preserve return values, exceptions, clock, storage bytes and all assertions.
+   // Historical matched-control jobs retain their original pinned harness.
+   if(!process.env.TB_BASE)await context.addInitScript(()=>{
+    if(location.hostname!=="127.0.0.1")return;
+    const key="tarot-breaker:runtime-entry:v1";
+    function observe(action,raw){
+     try{
+      const now=Date.now();
+      let envelope=null;
+      try{if(raw!==null)envelope=JSON.parse(raw);}catch(_){}
+      console.log("ENTRY ENVELOPE TRACE "+JSON.stringify({
+       action,path:location.pathname+location.search,now,
+       present:raw!==null,destination:envelope?.destination??null,
+       issuedAt:envelope?.issuedAt??null,
+       ageMs:Number.isFinite(envelope?.issuedAt)?now-envelope.issuedAt:null,
+       readyState:document.readyState,elapsedMs:Math.round(performance.now())
+      }));
+     }catch(_){}
+    }
+    const get=Storage.prototype.getItem,set=Storage.prototype.setItem;
+    Storage.prototype.getItem=function(...args){
+     const raw=Reflect.apply(get,this,args);
+     if(args[0]===key)observe("get",raw);
+     return raw;
+    };
+    Storage.prototype.setItem=function(...args){
+     const result=Reflect.apply(set,this,args);
+     if(args[0]===key)observe("set",String(args[1]));
+     return result;
+    };
+   });
    // Intercept only off-origin requests. Local traffic uses native browser caching/networking.
    if(!nativeLocal) await context.route(url=>url.origin!==origin && !(process.env.TB_BASE && allowedRaw.test(url.href)),route=>route.abort());
    page=await context.newPage();
@@ -38,7 +70,7 @@ const history = ["alenon_prologue","landing_devil_memory","garden_shiopon_meet",
    page.on("load",()=>console.log("DOCUMENT LOAD",page.url()));
    page.on("response",r=>{if(r.request().resourceType()==="document")console.log("DOCUMENT RESPONSE",r.status(),r.url(),r.headers()["content-type"]||"");});
    page.on("pageerror",e=>console.log("PAGE ERROR",e.message));
-   page.on("console",m=>{if(["error","warning"].includes(m.type()))console.log("CONSOLE",m.type(),m.text().slice(0,500));});
+   page.on("console",m=>{if(m.text().startsWith("ENTRY ENVELOPE TRACE "))console.log(m.text());else if(["error","warning"].includes(m.type()))console.log("CONSOLE",m.type(),m.text().slice(0,500));});
    page.on("requestfailed",r=>console.log("REQUEST FAILED",r.url().replace(origin,""),r.failure()?.errorText));
    page.on("response",r=>{if(r.status()>=400)console.log("HTTP",r.status(),r.url().replace(origin,""));});
    const state={version:1,checkpoint:{mapId:"hoshisuna",spawnId:"west_entrance"},companion:"joined_with_shion",completedEvents:[...history,...(rescued?["hoshisuna_caritas_rescued"]:[])]};
