@@ -376,3 +376,14 @@ Delivery evidence: owner reports final `H_READY`, H local HTTP target comparison
 The owner approved the limited IC-002 applicability scope before execution. Unchanged historical Lumiere/Stage3/trigger observations and automated preservation evidence are reused only with their original provenance; their PASS is not relabeled as exact-H device testing. Historical QA-A/B records are preserved. Runtime code remains immutable; later documentation-only evidence commits do not change H/R.
 
 R is a retained save-compatible recovery candidate, not the normal gameplay integration target. Device acceptance is complete for the stated existing-save/return scope; production recovery, cache/deployment verification and incident-specific deployment approval remain separate. **RELEASE HOLD: no main merge or production publication is authorized by this record.**
+
+## PR #247 — Starroad Continue / Garden roundtrip, limited owner-confirmed Safari acceptance (2026-12-08 JST)
+
+Exact verified runtime: `75b34acc2c96c17b9bf40b7e88bac0228622f2d3`. Source: product owner's explicit report in ChatGPT after the fixed-SHA B link and four-item Safari checklist: 「75b34acをSafariで実機確認。操作、庭園帰還、星砂への再入場、マップBGMの全4項目に問題なし。」 Device: real device / Safari; hardware model and OS/browser version not separately supplied.
+
+| Route / checkpoint | Exact runtime SHA | Device result | Explicit human-observed scope |
+|---|---|---|---|
+| B: normal Continue, Starroad → Garden → Starroad | 75b34acc2c96c17b9bf40b7e88bac0228622f2d3 | PASS — limited four-item human acceptance | Normal operation, Garden return, Starroad re-entry, and map BGM all confirmed without issue on Safari. |
+| B: post-ending Continue initial Caritas presentation | 75b34acc2c96c17b9bf40b7e88bac0228622f2d3 | PASS — limited human observation | Earlier report after this exact candidate link: 「残像は無かったよ」. No transient Caritas afterimage observed. Browser/device not independently specified for that report. |
+
+These records confirm the stated device behavior only. No claim of exact-SHA Safari battle BGM audibility, victory music, full-game isolated/integrated device PASS, independent review, or production delivery PASS. Historical Chrome battle BGM and ending observations remain attached to the earlier tested candidate. Automated 701/701 regression and Chromium integration success are separate evidence; WebKit automation failures remain recorded and unresolved. The exact-SHA device evidence closes the reported Safari roundtrip/map-audio checks, not the entire Device Gate. PR remains Draft, overall device result pending, and main merge/publication prohibited pending remaining gates and explicit final approval. No production/runtime changes are included in this evidence-only commit.
