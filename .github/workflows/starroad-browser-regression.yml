@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   browser:
+    name: browser (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     strategy:
