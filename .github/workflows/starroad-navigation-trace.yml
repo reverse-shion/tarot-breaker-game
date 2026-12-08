@@ -1,0 +1,223 @@
+name: Starroad bounded navigation trace and recovery
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/starroad-navigation-trace.yml'
+permissions:
+  contents: read
+jobs:
+  navigation-trace:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install same WebKit release
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          if [ "$RUNNER_OS" = Linux ]; then
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
+          else
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install webkit
+          fi
+      - name: Generate observation-only copy of pinned harness
+        run: |
+          mkdir -p "$RUNNER_TEMP/tb-trace"
+          git diff --exit-code eb877e722db1bc5b7b84979c72d2f071920d423d HEAD -- . ':!.github/workflows/starroad-navigation-trace.yml'
+          git show eb877e722db1bc5b7b84979c72d2f071920d423d:tests/browser/starroad-cold-continue.cjs > "$RUNNER_TEMP/tb-trace/original.cjs"
+          python3 - "$RUNNER_TEMP/tb-trace" <<'PY'
+          import pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          text=(root/"original.cjs").read_text()
+          anchor="   page=await context.newPage();"
+          assert text.count(anchor)==1
+          extra=r'''   // Diagnostic copy only: original assertions and timeout remain intact.
+             await context.addInitScript(()=>{
+              if(location.hostname!=="127.0.0.1")return;
+              const log=(event,extra={})=>console.log("LIFECYCLE TRACE "+JSON.stringify({event,path:location.pathname+location.search,wall:Date.now(),elapsed:performance.now(),visibility:document.visibilityState,...extra}));
+              log("init");
+              addEventListener("pagehide",e=>log("pagehide",{persisted:e.persisted}));
+              addEventListener("pageshow",e=>log("pageshow",{persisted:e.persisted}));
+              document.addEventListener("visibilitychange",()=>log("visibilitychange"));
+             });
+             page=await context.newPage();
+             const pending=new Map();
+             const trace=(event,extra)=>console.log("NETWORK TRACE "+JSON.stringify({event,wall:Date.now(),...extra}));
+             const describe=r=>({url:r.url(),type:r.resourceType(),nav:r.isNavigationRequest()});
+             page.on("request",r=>{pending.set(r,{...describe(r),start:Date.now()});if(r.isNavigationRequest())trace("request",describe(r));});
+             page.on("response",r=>{const q=r.request();if(q.isNavigationRequest())trace("headers",{...describe(q),status:r.status(),timing:q.timing()});});
+             page.on("requestfinished",r=>{pending.delete(r);if(r.isNavigationRequest())trace("requestfinished",{...describe(r),timing:r.timing()});});
+             page.on("requestfailed",r=>{pending.delete(r);if(r.isNavigationRequest())trace("requestfailed",{...describe(r),failure:r.failure()});});
+             page.on("framenavigated",frame=>{if(frame===page.mainFrame())trace("commit",{url:frame.url(),pending:[...pending.values()]});});
+             page.on("console",m=>{if(m.text().startsWith("LIFECYCLE TRACE "))console.log(m.text());});'''
+          (root/"diagnostic.cjs").write_text(text.replace(anchor,extra))
+          PY
+          node --check "$RUNNER_TEMP/tb-trace/diagnostic.cjs"
+          cat > "$RUNNER_TEMP/tb-trace/server.py" <<'PY'
+          import http.server, time, json
+          class Trace(http.server.SimpleHTTPRequestHandler):
+              def trace(self, event, **extra):
+                  print(json.dumps(dict(event=event, wallMs=time.time_ns()//1000000,
+                                        path=self.path, **extra)), flush=True)
+              def log_request(self, code='-', size='-'):
+                  self.trace("response_headers", status=code, size=size)
+              def copyfile(self, source, outputfile):
+                  self.trace("body_start")
+                  try:
+                      super().copyfile(source, outputfile)
+                      outputfile.flush()
+                  except Exception as exc:
+                      self.trace("body_error", error=type(exc).__name__)
+                      raise
+                  else:
+                      self.trace("body_written")
+          http.server.ThreadingHTTPServer(("127.0.0.1",8765),Trace).serve_forever()
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/tb-trace/server.py"
+      - name: Run unchanged assertions with bounded diagnostic collection
+        env:
+          TB_BROWSER: webkit
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          trace="$RUNNER_TEMP/tb-trace"
+          python3 "$trace/server.py" > "$trace/http.jsonl" 2>&1 &
+          server=$!
+          (while true; do date -u; ps -axo pid,ppid,state,etime,time,comm | grep -Ei 'webkit|playwright|node|python' || true; sleep 2; done) > "$trace/process.txt" 2>&1 &
+          sampler=$!
+          trap 'kill "$server" "$sampler" 2>/dev/null || true' EXIT
+          set +e
+          DEBUG=pw:protocol node "$trace/diagnostic.cjs" > "$trace/browser.log" 2> "$trace/protocol.log"
+          rc=$?
+          set -e
+          cat "$trace/browser.log"
+          echo "Original assertion exit=$rc (never converted to PASS)"
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: navigation-trace-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/tb-trace/*.log
+            ${{ runner.temp }}/tb-trace/*.jsonl
+            ${{ runner.temp }}/tb-trace/process.txt
+            starroad-browser-failure.png
+            starroad-native-diagnostic-failure.png
+          retention-days: 3
+          if-no-files-found: warn
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Checkout exact recovery and legacy trees
+        run: |
+          git fetch --no-tags origin refs/heads/recovery/starroad-progress-v1-candidate-20261209
+          mkdir -p "$RUNNER_TEMP/tb-recovery"
+          git worktree add --detach "$RUNNER_TEMP/tb-recovery/recovery" 21e7cae6abdb6384f8999bf811b72de43a999c79
+          git worktree add --detach "$RUNNER_TEMP/tb-recovery/old" 790996ae4a03825433f489b6136e42d767570c1a
+          test "$(git -C "$RUNNER_TEMP/tb-recovery/recovery" rev-parse HEAD)" = 21e7cae6abdb6384f8999bf811b72de43a999c79
+          test "$(git -C "$RUNNER_TEMP/tb-recovery/old" rev-parse HEAD)" = 790996ae4a03825433f489b6136e42d767570c1a
+          cd "$RUNNER_TEMP/tb-recovery/recovery"
+          node scripts/verify-starroad-recovery.cjs
+      - name: Full recovery regression
+        working-directory: ${{ runner.temp }}/tb-recovery/recovery
+        run: node --test tests/*.test.cjs
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Same-origin disposable browser storage recovery
+        run: |
+          cd "$RUNNER_TEMP/tb-recovery"
+          printf '<!doctype html><meta charset="utf-8"><title>Isolated recovery test</title>' > recovery-probe.html
+          cat > recovery-test.cjs <<'JS'
+          "use strict";
+          const assert=require("node:assert/strict");
+          const {chromium}=require("playwright");
+          const {verify}=require(process.argv[2]);
+          const fs=require("node:fs");
+          const root=process.argv[3];
+          const files=["route-registry.js","progress.js","progress-resume.js","public-continue.js"];
+          const key="tarot-breaker:progress-v1";
+          const h=["alenon_prologue","landing_devil_memory","garden_shiopon_meet","garden_lumiere_gate","garden_star_gate_anomaly","garden_star_sand_route_known"];
+          const rescued=[...h,"hoshisuna_caritas_rescued"];
+          const ended=[...rescued,"hoshisuna_demo_ending_reached"];
+          const cases=[
+           ["alenon","intro",[],"not_joined",null,"alenon.html"],
+           ["star_country_landing","pad_ground",h.slice(0,2),"not_joined",null,"star-country-landing.html"],
+           ["star_gate_garden","south_gate",h,"joined_with_shion",null,"index.html"],
+           ["star_gate_garden","east_gate",h,"joined_with_shion","unknown-spawn","index.html"],
+           ["hoshisuna","west_entrance",h,"joined_with_shion","unknown-map","hoshisuna-main.html"],
+           ["hoshisuna","west_entrance",rescued,"joined_with_shion","unknown-map","hoshisuna-main.html"],
+           ["hoshisuna","cave_approach",ended,"joined_with_shion","unknown-map","hoshisuna-main.html"],
+           ["star_gate_garden","east_gate",ended,"joined_with_shion","unknown-spawn","index.html"],
+           ["star_gate_garden","south_gate",ended,"joined_with_shion","unknown-event","index.html"]
+          ];
+          (async()=>{
+           const browser=await chromium.launch({headless:true});
+           try{
+           const base="http://127.0.0.1:8766";
+           const context=await browser.newContext();
+           await context.route("**/*",r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+           const page=await context.newPage();
+           const inspect=async(version)=>{
+            await page.goto(base+"/recovery-probe.html");
+            for(const f of files) await page.addScriptTag({url:base+"/"+version+"/"+f});
+            return page.evaluate(key=>{
+             const writes=[];
+             const original={get:Storage.prototype.getItem,set:Storage.prototype.setItem,remove:Storage.prototype.removeItem,clear:Storage.prototype.clear};
+             Storage.prototype.setItem=function(...a){writes.push("setItem");return original.set.apply(this,a)};
+             Storage.prototype.removeItem=function(...a){writes.push("removeItem");return original.remove.apply(this,a)};
+             Storage.prototype.clear=function(...a){writes.push("clear");return original.clear.apply(this,a)};
+             try{
+              const before=localStorage.getItem(key);
+              const loaded=TarotProgressCore.createProgress({storage:localStorage}).load();
+              const next=TarotPublicContinue.assess(loaded);
+              return {before,after:localStorage.getItem(key),loaded,next,writes};
+             }finally{Storage.prototype.setItem=original.set;Storage.prototype.removeItem=original.remove;Storage.prototype.clear=original.clear;}
+            },key);
+           };
+           for(const [mapId,spawnId,completedEvents,companion,reason,entryFile] of cases){
+            const raw=JSON.stringify({version:1,checkpoint:{mapId,spawnId},completedEvents,companion});
+            await page.goto(base+"/recovery-probe.html");
+            await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key,raw});
+            const a=await inspect("recovery"),b=await inspect("old"),c=await inspect("recovery");
+            for(const x of [a,b,c]){assert.equal(x.before,raw);assert.equal(x.after,raw);assert.deepEqual(x.writes,[]);}
+            assert.equal(a.loaded.status,"valid");assert.equal(b.loaded.status,reason?"invalid":"valid");
+            if(reason)assert.equal(b.loaded.reason,reason);else assert.equal(b.next.ok,true);
+            assert.deepEqual(a,c);assert.equal(c.next.ok,true);assert.equal(c.next.url,"./"+entryFile+"?entry=continue");
+            assert.deepEqual(c.loaded.state,JSON.parse(raw));
+            console.log("BROWSER RECOVERY PASS",mapId,spawnId,completedEvents.length,b.loaded.status,reason);
+           }
+           await context.close();
+           console.log("BROWSER RECOVERY READ-ONLY PASS "+cases.length+"/"+cases.length);
+           }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node --check recovery-test.cjs
+          python3 -m http.server 8766 --bind 127.0.0.1 > "$RUNNER_TEMP/recovery-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node recovery-test.cjs "$RUNNER_TEMP/tb-recovery/recovery/scripts/verify-starroad-recovery.cjs" "$RUNNER_TEMP/tb-recovery"
