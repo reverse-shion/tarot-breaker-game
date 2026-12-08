@@ -387,3 +387,11 @@ Exact verified runtime: `75b34acc2c96c17b9bf40b7e88bac0228622f2d3`. Source: prod
 | B: post-ending Continue initial Caritas presentation | 75b34acc2c96c17b9bf40b7e88bac0228622f2d3 | PASS — limited human observation | Earlier report after this exact candidate link: 「残像は無かったよ」. No transient Caritas afterimage observed. Browser/device not independently specified for that report. |
 
 These records confirm the stated device behavior only. No claim of exact-SHA Safari battle BGM audibility, victory music, full-game isolated/integrated device PASS, independent review, or production delivery PASS. Historical Chrome battle BGM and ending observations remain attached to the earlier tested candidate. Automated 701/701 regression and Chromium integration success are separate evidence; WebKit automation failures remain recorded and unresolved. The exact-SHA device evidence closes the reported Safari roundtrip/map-audio checks, not the entire Device Gate. PR remains Draft, overall device result pending, and main merge/publication prohibited pending remaining gates and explicit final approval. No production/runtime changes are included in this evidence-only commit.
+
+### Additional explicit Safari audio acceptance — 2026-12-08 JST
+
+| Route / checkpoint | Exact runtime SHA | Device result | Explicit human-observed scope |
+|---|---|---|---|
+| A: isolated Caritas encounter, battle start | 75b34acc2c96c17b9bf40b7e88bac0228622f2d3 | PASS — limited human audio observation | Product owner explicitly reported: 「75b34acの専用AをSafariで確認。戦闘BGMは正常に聞こえた。」 |
+
+Safari real-device observation; hardware/OS version not separately supplied. This closes the requested isolated battle BGM audibility check. It does not establish exact-runtime ordinary-route B battle BGM audibility, victory/fade/return audio, or the cause of the earlier B silence. The previously recorded exact-runtime B Safari operation/Garden return/Starroad re-entry/map BGM and afterimage observations remain valid for their stated scope. Automated WebKit return failures and independent review remain unresolved; no overall Device Gate PASS, main merge or production publication is authorized. Runtime is unchanged.
