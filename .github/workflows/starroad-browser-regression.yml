@@ -6,12 +6,15 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, webkit]
+        include:
+          - {browser: chromium, os: ubuntu-24.04, label: chromium}
+          - {browser: webkit, os: ubuntu-24.04, label: webkit}
+          - {browser: webkit, os: macos-15, label: webkit-macos}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +26,11 @@ jobs:
       - name: Install browser QA tools outside repository
         run: |
           npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
-          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+          if [ "$RUNNER_OS" = Linux ]; then
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+          else
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install ${{ matrix.browser }}
+          fi
       - name: Real browser Continue and Garden return (isolated localhost)
         env:
           TB_BROWSER: ${{ matrix.browser }}
@@ -35,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: starroad-failure-${{ matrix.browser }}
+          name: starroad-failure-${{ matrix.label }}
           path: starroad-browser-failure.png
           if-no-files-found: ignore
