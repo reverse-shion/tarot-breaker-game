@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/caritas-encounter-browser.yml'
       - 'tests/browser/caritas-encounter.cjs'
+      - 'hoshisuna-main-game.js'
+      - 'hoshisuna-main.html'
 permissions:
   contents: read
 jobs:
@@ -23,11 +25,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Pin approved runtime and separate QA harness
+      - name: Verify exact candidate runtime and separate QA harness
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           cp tests/browser/caritas-encounter.cjs "$RUNNER_TEMP/caritas-encounter.cjs"
-          git checkout --detach 8412b8a855de355fa26232b2fdd77e89d9f1df0c
-          test "$(git rev-parse HEAD)" = "8412b8a855de355fa26232b2fdd77e89d9f1df0c"
           git rev-parse HEAD
       - name: Install isolated Chromium QA tools
         run: |

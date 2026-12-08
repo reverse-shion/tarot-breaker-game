@@ -59,3 +59,14 @@ test('Shiopon to Shioriel manifestation has no dedicated sound or audio lifecycl
  assert.match(sequence,/caritasInvocation.paused=false/);
  assert.doesNotMatch(sequence,/AudioContext|\.play\(|createOscillator/);
 });
+
+test('rescued Caritas presentation is suppressed before the first scene reveal without completing the event',()=>{
+ const prepare=variant.indexOf('window.TarotHoshisunaEntry?.prepare();');
+ const reveal=variant.indexOf('document.body.classList.add("scene-rendered");',prepare);
+ assert.ok(prepare>=0&&reveal>prepare);
+ const initial=variant.slice(prepare,variant.indexOf('await loadCollision();',prepare));
+ assert.match(initial,/if \(window\.TarotHoshisunaEntry\?\.rescued\)\s*document\.body\.classList\.add\("caritas-resume-hidden"\)/);
+ assert.ok(variant.indexOf('document.body.classList.add("caritas-resume-hidden")',prepare)<reveal);
+ assert.match(scene,/body\.caritas-resume-hidden \.hoshi-caritas\{display:none!important\}/);
+ assert.doesNotMatch(initial,/caritas-departed|saveRescue\(|setActive\(/);
+});

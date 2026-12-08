@@ -4066,6 +4066,10 @@
       validateLumiereManifest(lumiereManifest);
 
       window.TarotHoshisunaEntry?.prepare();
+      // Restore presentation before the first revealed map frame. The
+      // encounter still owns completion, collision and all durable state.
+      if (window.TarotHoshisunaEntry?.rescued)
+        document.body.classList.add("caritas-resume-hidden");
       await loadCollision();
       const southExitRef = collision.nearestWalkable(DEFAULT_SPAWN);
       if (!hoshisunaIsolated && (!southExitRef || southExitRef.y >= DEFAULT_SPAWN.y))

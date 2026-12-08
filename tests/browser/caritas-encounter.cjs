@@ -190,6 +190,26 @@ async function verifyBattleEnding(page){
  assert.deepEqual(final.completedEvents,[...history,"hoshisuna_caritas_rescued","hoshisuna_demo_ending_reached"]);
  console.log("ENDING PASS",JSON.stringify(final));
  await page.screenshot({path:"caritas-ending.png"});
+ // Observe every animation frame of the restored map, including the
+ // scene-rendered phase before the encounter's scene-ready polling begins.
+ await page.addInitScript(()=>{
+  if(!location.pathname.endsWith("/hoshisuna-main.html")||location.search!=="?entry=continue")return;
+  const frames=window.__qaCaritasRestoreFrames={rendered:0,ready:0,visible:[]};
+  function sample(){
+   const body=document.body,actor=document.querySelector(".hoshi-caritas");
+   if(body&&actor){
+    const phase=body.classList.contains("scene-ready")?"ready":body.classList.contains("scene-rendered")?"rendered":null;
+    if(phase){
+     frames[phase]++;
+     const style=getComputedStyle(actor);
+     if(style.display!=="none"&&style.visibility!=="hidden"&&Number(style.opacity)>0)
+      frames.visible.push({phase,display:style.display,opacity:style.opacity});
+    }
+   }
+   requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+ });
  await ending.locator(".hde-title").click();
  await page.waitForURL("**/index.html",{timeout:30000});
  await page.locator("#continue").click({timeout:60000});
@@ -217,6 +237,10 @@ async function verifyBattleEnding(page){
  assert(dist(resumed.stage.actors.shion,endingApi.SPAWN.player)<.01,"restored Shion cave spawn");
  assert(collision.isWalkable(resumed.stage.actors.shiopon.x,resumed.stage.actors.shiopon.y),"restored companion walkable");
  assert(await page.locator(".hoshi-caritas").isHidden(),"rescued Caritas still visible");
+ const frames=await page.evaluate(()=>window.__qaCaritasRestoreFrames);
+ assert(frames?.rendered>0&&frames?.ready>0,"initial reveal observation missing "+JSON.stringify(frames));
+ assert.deepEqual(frames.visible,[],"rescued Caritas flashed during Continue");
+ console.log("ENDING CONTINUE FIRST FRAME PASS",JSON.stringify(frames));
  assert.equal(await page.locator("#hoshi-demo-ending").count(),0,"ending auto-triggered after Continue");
  assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),final);
  console.log("ENDING CONTINUE PASS",JSON.stringify(resumed));
@@ -262,6 +286,7 @@ async function verifyBattleEnding(page){
      await page.waitForURL("**/hoshisuna-main.html?entry=continue",{waitUntil:"commit",timeout:60000});
     }
     await boot(page);
+    assert(await page.locator(".hoshi-caritas").isVisible(),"unrescued Caritas must remain visible");
     const before=await page.evaluate(key=>localStorage.getItem(key),key);
     console.log("READY",mode,JSON.stringify(await state(page)));
     await walk(page,{x:1055,y:365});
