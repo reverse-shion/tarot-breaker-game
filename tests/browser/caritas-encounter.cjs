@@ -2,7 +2,7 @@
 // Real browser smoke: no runtime patches, no state mutation except synthetic
 // Progress in a fresh, isolated browser. Read-only stage/camera observations.
 const assert=require("node:assert/strict"),path=require("node:path");
-const {chromium}=require("playwright");
+const {chromium,webkit}=require("playwright");
 const nav=require(path.resolve("navigation.js"));
 const api=require(path.resolve("hoshisuna-caritas-collision.js"));
 const collision=api.wrap(nav.createCollision(require(path.resolve("assets/events/hoshisuna/map/starroad-collision.json"))));
@@ -326,7 +326,10 @@ async function verifyBattleEnding(page){
 }
 
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const engine=process.env.TB_BROWSER||"chromium";
+ assert(["chromium","webkit"].includes(engine),"unsupported QA engine");
+ const browser=await ({chromium,webkit})[engine].launch({headless:true});
+ console.log("NATIVE AUDIO QA ENGINE",engine,process.platform);
  try{
   for(const mode of (gardenAudio?["garden-route"]:full?["public-continue"]:["preview","public-continue"])){
    const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
