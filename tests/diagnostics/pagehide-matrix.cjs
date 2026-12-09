@@ -8,7 +8,12 @@ const { chromium, webkit } = require("playwright");
 const { watchStall } = require("./stacks.cjs");
 const engine = process.env.TB_BROWSER || "webkit";
 const root = path.resolve(__dirname, "../..");
-const mp3 = fs.readFileSync(path.join(root, "assets/audio/bgm/hoshisuna-star-memory-time-prayer.mp3"));
+// Optional duration controls, never used by the production runtime.
+const audioPath = process.env.TB_AUDIO || path.join(root, "assets/audio/bgm/hoshisuna-star-memory-time-prayer.mp3");
+const mp3 = fs.readFileSync(audioPath);
+const audioType = audioPath.endsWith(".wav") ? "audio/wav" : "audio/mpeg";
+const audioUrl = audioType === "audio/wav" ? "/bgm.wav" : "/bgm.mp3";
+const only = process.env.TB_ONLY ? new Set(process.env.TB_ONLY.split(",")) : null;
 const trace = fs.readFileSync(path.join(__dirname, "trace-init.js"), "utf8");
 // media: none | idle (preload only) | pending (leave right after play) | playing
 // action in pagehide: nothing | pause | mute+pause
@@ -18,25 +23,28 @@ const cases = [
   ["playing", "nothing"], ["playing", "pause"], ["playing", "mute+pause"],
 ];
 const html = (media, action) => `<!doctype html><meta charset="utf-8"><button id="go">go</button><script>
-const a = ${media === "none" ? "null" : '(()=>{const a=new Audio("/bgm.mp3");a.loop=true;a.preload="auto";return a;})()'};
+const a = ${media === "none" ? "null" : '(()=>{const a=new Audio('+JSON.stringify(audioUrl)+');a.loop=true;a.preload="auto";return a;})()'};
+const mediaState = phase => console.log("TBTRACE " + JSON.stringify({event:"matrix-media",phase,wall:Date.now(),duration:a?.duration,currentTime:a?.currentTime,paused:a?.paused,muted:a?.muted,readyState:a?.readyState,networkState:a?.networkState,error:a?.error?.code??null}));
+if (a) a.addEventListener("loadedmetadata",()=>mediaState("metadata"));
 addEventListener("pagehide", () => {
   if (!a) return;
   if (${JSON.stringify(action)} === "mute+pause") a.muted = true;
   if (${JSON.stringify(action)} !== "nothing") a.pause();
 });
 document.getElementById("go").onclick = () => {
-  const leave = () => location.assign("/next.html");
-  if (${JSON.stringify(media)} === "playing") { a.onplaying = () => setTimeout(leave, 300); a.play(); return; }
+  mediaState("click");
+  const leave = () => { mediaState("leave"); location.assign("/next.html"); };
+  if (${JSON.stringify(media)} === "playing") { a.onplaying = () => { mediaState("playing"); setTimeout(leave, 300); }; a.play(); return; }
   if (${JSON.stringify(media)} === "pending") a.play().catch(() => {});
   leave();
 };
 </script>`;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
-  if (url.pathname === "/bgm.mp3") {
+  if (url.pathname === audioUrl) {
     const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || "");
     const from = m ? +m[1] : 0, to = m && m[2] ? +m[2] : mp3.length - 1;
-    res.writeHead(m ? 206 : 200, { "content-type": "audio/mpeg", "accept-ranges": "bytes",
+    res.writeHead(m ? 206 : 200, { "content-type": audioType, "accept-ranges": "bytes",
       "content-length": to - from + 1, ...(m ? { "content-range": `bytes ${from}-${to}/${mp3.length}` } : {}) });
     return res.end(mp3.subarray(from, to + 1));
   }
@@ -50,13 +58,14 @@ const server = http.createServer((req, res) => {
   const summary = [];
   try {
     for (const [media, action] of cases) {
+      if (only && !only.has(`${media}/${action}`)) continue;
       for (let run = 1; run <= Number(process.env.TB_RUNS || 3); run++) {
         const context = await browser.newContext();
         await context.addInitScript(trace);
         const page = await context.newPage();
         const label = `${media}/${action}#${run}`;
         page.on("console", m => { if (m.text().startsWith("TBTRACE ")) console.log(label, m.text()); });
-        const result = { media, action, run };
+        const result = { media, action, run, audio: path.basename(audioPath) };
         try {
           await page.goto(`${base}/case.html?m=${media}&a=${encodeURIComponent(action)}`);
           if (media === "idle" || media === "playing") await page.waitForTimeout(1000);

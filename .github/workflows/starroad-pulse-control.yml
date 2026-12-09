@@ -9,7 +9,7 @@ permissions:
 jobs:
   pulse-control:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,12 +25,47 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
           sudo apt-get update -qq
-          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
-      - name: Configure a working PulseAudio output in isolated CI
+          sudo apt-get install -y gstreamer1.0-tools gstreamer1.0-plugins-base-apps
+      - name: Baseline before explicit PulseAudio setup - delay vs audio duration (diagnostic)
+        env:
+          TB_BROWSER: webkit
+          TB_RUNS: '1'
+          TB_ONLY: 'pending/nothing,playing/nothing'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/pulse-control"; mkdir -p "$out/baseline"
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          { dpkg -l | grep -Ei 'pulseaudio|pipewire|libpulse0|gstreamer1.0-|libgstreamer' || true; } > "$out/baseline/pkgs.txt"
+          { pgrep -a 'pulseaudio|pipewire' || true; } > "$out/baseline/audio-procs.txt"
+          for c in gst-inspect-1.0 gst-discoverer-1.0; do command -v "$c" >/dev/null || { echo "MISSING COMMAND: $c" >&2; exit 1; }; done
+          gst-discoverer-1.0 "file://$PWD/assets/audio/bgm/hoshisuna-star-memory-time-prayer.mp3" > "$out/baseline/mp3-discover.txt" 2>&1
+          cat "$out/baseline/mp3-discover.txt"
+          python3 - "$out/baseline" <<'PY'
+          import math, struct, sys, wave
+          d = sys.argv[1]
+          for secs in (10, 30):
+              with wave.open(f"{d}/tone-{secs}s.wav", "wb") as w:
+                  w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+                  w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(2 * math.pi * 220 * i / 44100))) for i in range(44100 * secs)))
+          PY
+          set +e
+          rc=0
+          for tag in tone-10s.wav tone-30s.wav mp3; do
+            if [ "$tag" = mp3 ]; then unset TB_AUDIO; else export TB_AUDIO="$out/baseline/$tag"; fi
+            GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4,autodetect:5' GST_DEBUG_FILE="$out/baseline/gst-$tag.log" node tests/diagnostics/pagehide-matrix.cjs 2>&1 | tee "$out/baseline/matrix-$tag.log" || rc=1
+          done
+          exit "$rc"
+      - name: Install PulseAudio and configure a working null sink in isolated CI
+        id: pulse
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/pulse-control"; mkdir -p "$out"
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+          { id; env | grep -E '^(XDG_|PULSE_|DBUS_)' || true; ls -ld "${XDG_RUNTIME_DIR:-/nonexistent}" || true; } > "$out/session-env.txt" 2>&1
+          { dpkg -l | grep -Ei 'pulseaudio|pipewire|libpulse0|gstreamer1.0-|libgstreamer' || true; } > "$out/pkgs-after.txt"
+          for c in pulseaudio pactl gst-inspect-1.0; do command -v "$c" >/dev/null || { echo "MISSING COMMAND: $c" >&2; exit 1; }; done
           pulseaudio --start --exit-idle-time=-1 --log-target="file:$out/pulse.log"
+          for i in $(seq 1 20); do pactl info >/dev/null 2>&1 && break; sleep 0.5; done
           pactl info
           pactl load-module module-null-sink sink_name=tb_ci_audio sink_properties=device.description=TB_CI_Audio
           pactl set-default-sink tb_ci_audio
@@ -70,6 +105,11 @@ jobs:
               console.log("NATIVE TRANSPORT",JSON.stringify(state));
               assert.equal(state.paused,false);assert.equal(state.muted,false);assert.equal(state.volume,1);assert.equal(state.error,null);assert.equal(state.playError,null);assert(state.currentTime>1);
               const inputs=execFileSync("pactl",["list","short","sink-inputs"],{encoding:"utf8"});console.log("PULSE SINK INPUTS",inputs);assert(inputs.trim());
+              const sinks=execFileSync("pactl",["list","short","sinks"],{encoding:"utf8"});
+              const sink=sinks.split("\n").map(l=>l.split("\t")).find(l=>l[1]==="tb_ci_audio");
+              assert(sink,"expected configured sink");
+              assert(inputs.split("\n").some(l=>l.split("\t")[1]===sink[0]),"no stream on tb_ci_audio");
+              console.log("PULSE INPUT ON EXPECTED SINK",sink[0]);
               const before=Date.now();
               await page.goto(origin+"/assets/",{waitUntil:"commit",timeout:30000});
               console.log("NATIVE TRANSPORT NAVIGATION MS",Date.now()-before);
@@ -79,11 +119,11 @@ jobs:
           JS
           set +e
           rc=0
-          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst-transport.log" node "$out/transport.cjs" 2>&1 | tee "$out/transport.log" || rc=1
-          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst-matrix.log" node tests/diagnostics/pagehide-matrix.cjs 2>&1 | tee "$out/matrix.log" || rc=1
+          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4,autodetect:5' GST_DEBUG_FILE="$out/gst-transport.log" node "$out/transport.cjs" 2>&1 | tee "$out/transport.log" || rc=1
+          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4,autodetect:5' GST_DEBUG_FILE="$out/gst-matrix.log" node tests/diagnostics/pagehide-matrix.cjs 2>&1 | tee "$out/matrix.log" || rc=1
           exit "$rc"
       - name: Run original required cold Continue test, unmodified
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pulse.outcome == 'success' }}
         env:
           TB_BROWSER: webkit
           PULSE_SINK: tb_ci_audio
@@ -95,7 +135,7 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 >"$out/return-http.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst-return.log" node tests/browser/starroad-cold-continue.cjs 2>&1 | tee "$out/return.log"
+          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4,autodetect:5' GST_DEBUG_FILE="$out/gst-return.log" node tests/browser/starroad-cold-continue.cjs 2>&1 | tee "$out/return.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
