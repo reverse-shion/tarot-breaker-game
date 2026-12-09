@@ -75,6 +75,7 @@ jobs:
         with:
           node-version: '22'
       - name: Verify frozen game and original harness
+        id: manifest_setup
         run: |
           git diff --exit-code ad8b4cd6fbf189039ad7b5b556e8ac4c0d6369eb HEAD -- . ':!tests/diagnostics/**' ':!.github/workflows/starroad-pagehide-probe.yml' ':!.github/workflows/starroad-pulse-control.yml'
           npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@${{ matrix.playwright }}
@@ -89,11 +90,13 @@ jobs:
           node --check "$out/diagnostic.cjs"
           diff -u tests/browser/starroad-cold-continue.cjs "$out/diagnostic.cjs" > "$out/harness.diff" || test "$?" = 1
       - name: Install PulseAudio and configure a working null sink in isolated CI
+        id: manifest_pulse
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/manifest-route"; mkdir -p "$out"
-          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+          sudo apt-get update -qq
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio gstreamer1.0-tools gstreamer1.0-plugins-base-apps
           { id; env | grep -E '^(XDG_|PULSE_|DBUS_)' || true; ls -ld "${XDG_RUNTIME_DIR:-/nonexistent}" || true; } > "$out/session-env.txt" 2>&1
           { dpkg -l | grep -Ei 'pulseaudio|pipewire|libpulse0|gstreamer1.0-|libgstreamer' || true; } > "$out/pkgs-after.txt"
           for c in pulseaudio pactl gst-inspect-1.0; do command -v "$c" >/dev/null || { echo "MISSING COMMAND: $c" >&2; exit 1; }; done
@@ -127,6 +130,17 @@ jobs:
             done
           done
           exit "$rc"
+      - name: Native HTTP manifest cancellation and genuine failure controls
+        if: ${{ !cancelled() && steps.manifest_setup.outcome == 'success' && (runner.os != 'Linux' || steps.manifest_pulse.outcome == 'success') }}
+        env:
+          TB_BROWSER: webkit
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/manifest-route"
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          if [ "$RUNNER_OS" = Linux ]; then export PULSE_SINK=tb_ci_audio; fi
+          node --check tests/diagnostics/manifest-native-http.cjs
+          node tests/diagnostics/manifest-native-http.cjs 2>&1 | tee "$out/native-http.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
