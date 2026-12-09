@@ -55,3 +55,81 @@ jobs:
           name: pagehide-probe-${{ matrix.os }}
           path: ${{ runner.temp }}/probe
           retention-days: 14
+
+  manifest-route-control:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, playwright: '1.59.0'}
+          - {os: macos-15, playwright: '1.56.1'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify frozen game and original harness
+        run: |
+          git diff --exit-code ad8b4cd6fbf189039ad7b5b556e8ac4c0d6369eb HEAD -- . ':!tests/diagnostics/**' ':!.github/workflows/starroad-pagehide-probe.yml' ':!.github/workflows/starroad-pulse-control.yml'
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@${{ matrix.playwright }}
+          if [ "$RUNNER_OS" = Linux ]; then
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
+          else
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install webkit
+          fi
+          out="$RUNNER_TEMP/manifest-route"; mkdir -p "$out"
+          node --check tests/diagnostics/manifest-route-copy.cjs
+          node tests/diagnostics/manifest-route-copy.cjs "$out/diagnostic.cjs"
+          node --check "$out/diagnostic.cjs"
+          diff -u tests/browser/starroad-cold-continue.cjs "$out/diagnostic.cjs" > "$out/harness.diff" || test "$?" = 1
+      - name: Install PulseAudio and configure a working null sink in isolated CI
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/manifest-route"; mkdir -p "$out"
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+          { id; env | grep -E '^(XDG_|PULSE_|DBUS_)' || true; ls -ld "${XDG_RUNTIME_DIR:-/nonexistent}" || true; } > "$out/session-env.txt" 2>&1
+          { dpkg -l | grep -Ei 'pulseaudio|pipewire|libpulse0|gstreamer1.0-|libgstreamer' || true; } > "$out/pkgs-after.txt"
+          for c in pulseaudio pactl gst-inspect-1.0; do command -v "$c" >/dev/null || { echo "MISSING COMMAND: $c" >&2; exit 1; }; done
+          pulseaudio --start --exit-idle-time=-1 --log-target="file:$out/pulse.log"
+          for i in $(seq 1 20); do pactl info >/dev/null 2>&1 && break; sleep 0.5; done
+          pactl info
+          pactl load-module module-null-sink sink_name=tb_ci_audio sink_properties=device.description=TB_CI_Audio
+          pactl set-default-sink tb_ci_audio
+          pactl set-sink-mute tb_ci_audio 0
+          pactl set-sink-volume tb_ci_audio 100%
+          pactl list short sinks | tee "$out/sinks.txt"
+          pactl info > "$out/pulse-info.txt"
+          gst-inspect-1.0 pulsesink > "$out/pulsesink.txt"
+      - name: Compare original reload with settled title, routed and native
+        env:
+          TB_BROWSER: webkit
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/manifest-route"
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          if [ "$RUNNER_OS" = Linux ]; then export PULSE_SINK=tb_ci_audio; fi
+          python3 -m http.server 8765 --bind 127.0.0.1 >"$out/http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          rc=0
+          for native in 0 1; do
+            for settled in 0 1; do
+              label="native-$native-settled-$settled"
+              echo "MANIFEST CASE $label"
+              TB_NATIVE_LOCAL="$native" TB_MANIFEST_SETTLED="$settled" node "$out/diagnostic.cjs" 2>&1 | tee "$out/$label.log" || rc=1
+            done
+          done
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manifest-route-${{ matrix.os }}
+          path: ${{ runner.temp }}/manifest-route
+          retention-days: 14
