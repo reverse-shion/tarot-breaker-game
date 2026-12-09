@@ -115,8 +115,11 @@ test("Garden Public production wiring is strict, exact-spawn, stale-checked and 
   const title=fs.readFileSync("public-continue-title.js","utf8");
 
   assert.match(index,/publicGardenResume[\s\S]*TarotRuntimeEntry\?\.requireInternal\(\{title:"\.\/index\.html"\}\)/);
-  assert.match(boot,/garden-public-continue\.js\?v=phase-2a-6c-garden/);
-  assert.match(boot,/garden-public-bootstrap\.js\?v=phase-2a-6c-garden/);
+  for(const name of ["garden-public-continue.js","garden-public-bootstrap.js"]){
+    const bytes=fs.readFileSync(require("node:path").join(__dirname,"..",name));
+    const version=require("node:crypto").createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex").slice(0,12);
+    assert.ok(boot.includes(`./${name}?v=${version}"`),name+" exact content version");
+  }
   assert.match(game,/const gardenResumePublic = [\s\S]*params\.get\("entry"\) === "continue"/);
   assert.match(game,/gardenResumeDev \|\| gardenResumePublic[\s\S]*session\.spawn\?\.x !== 724[\s\S]*session\.spawn\?\.y !== 944/);
   assert.match(game,/TarotGardenPublicContinue\?\.revalidate/);
