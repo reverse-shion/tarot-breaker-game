@@ -1,0 +1,107 @@
+name: Starroad Linux audio backend control (diagnostic only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/starroad-pulse-control.yml'
+permissions:
+  contents: read
+jobs:
+  pulse-control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify unchanged runtime and required harness
+        run: |
+          git diff --exit-code ad8b4cd6fbf189039ad7b5b556e8ac4c0d6369eb HEAD -- . ':!tests/diagnostics/**' ':!.github/workflows/starroad-pagehide-probe.yml' ':!.github/workflows/starroad-pulse-control.yml'
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
+          sudo apt-get update -qq
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+      - name: Configure a working PulseAudio output in isolated CI
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/pulse-control"; mkdir -p "$out"
+          pulseaudio --start --exit-idle-time=-1 --log-target="file:$out/pulse.log"
+          pactl info
+          pactl load-module module-null-sink sink_name=tb_ci_audio sink_properties=device.description=TB_CI_Audio
+          pactl set-default-sink tb_ci_audio
+          pactl set-sink-mute tb_ci_audio 0
+          pactl set-sink-volume tb_ci_audio 100%
+          pactl list short sinks | tee "$out/sinks.txt"
+          pactl info > "$out/pulse-info.txt"
+          gst-inspect-1.0 pulsesink > "$out/pulsesink.txt"
+      - name: Prove native media playback and run isolated matrix
+        env:
+          TB_BROWSER: webkit
+          TB_RUNS: '1'
+          PULSE_SINK: tb_ci_audio
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/pulse-control"
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          python3 -m http.server 8765 --bind 127.0.0.1 >"$out/http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          cat > "$out/transport.cjs" <<'JS'
+          const assert = require("node:assert/strict");
+          const {execFileSync} = require("node:child_process");
+          const {webkit} = require("playwright");
+          (async () => {
+            const browser = await webkit.launch({headless:true});
+            try {
+              const context = await browser.newContext();
+              const origin = "http://127.0.0.1:8765";
+              await context.route(url => url.origin !== origin, route => route.abort());
+              const page = await context.newPage();
+              await page.goto(origin + "/assets/audio/bgm/", {waitUntil:"domcontentloaded"});
+              await page.setContent('<button id="play">play</button><audio id="audio" src="/assets/audio/bgm/hoshisuna-star-memory-time-prayer.mp3" preload="auto"></audio><script>document.querySelector("#play").onclick=()=>document.querySelector("#audio").play().catch(e=>window.playError=String(e))</script>');
+              await page.locator("#play").click();
+              await page.waitForFunction(()=>document.querySelector("#audio").currentTime > 1, null, {timeout:15000});
+              const state = await page.evaluate(()=>{const a=document.querySelector("#audio");return {currentTime:a.currentTime,paused:a.paused,muted:a.muted,volume:a.volume,readyState:a.readyState,error:a.error?.code??null,playError:window.playError??null}});
+              console.log("NATIVE TRANSPORT",JSON.stringify(state));
+              assert.equal(state.paused,false);assert.equal(state.muted,false);assert.equal(state.volume,1);assert.equal(state.error,null);assert.equal(state.playError,null);assert(state.currentTime>1);
+              const inputs=execFileSync("pactl",["list","short","sink-inputs"],{encoding:"utf8"});console.log("PULSE SINK INPUTS",inputs);assert(inputs.trim());
+              const before=Date.now();
+              await page.goto(origin+"/assets/",{waitUntil:"commit",timeout:30000});
+              console.log("NATIVE TRANSPORT NAVIGATION MS",Date.now()-before);
+              await context.close();
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          set +e
+          rc=0
+          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst-transport.log" node "$out/transport.cjs" 2>&1 | tee "$out/transport.log" || rc=1
+          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst-matrix.log" node tests/diagnostics/pagehide-matrix.cjs 2>&1 | tee "$out/matrix.log" || rc=1
+          exit "$rc"
+      - name: Run original required cold Continue test, unmodified
+        if: ${{ !cancelled() }}
+        env:
+          TB_BROWSER: webkit
+          PULSE_SINK: tb_ci_audio
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/pulse-control"; mkdir -p "$out"
+          pactl info
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          python3 -m http.server 8765 --bind 127.0.0.1 >"$out/return-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          GST_DEBUG_NO_COLOR=1 GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst-return.log" node tests/browser/starroad-cold-continue.cjs 2>&1 | tee "$out/return.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulse-control-ubuntu-24.04
+          path: |
+            ${{ runner.temp }}/pulse-control
+            starroad-browser-failure.png
+            starroad-native-diagnostic-failure.png
+          retention-days: 14
