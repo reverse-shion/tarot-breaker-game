@@ -1,0 +1,57 @@
+name: Starroad pagehide probe (diagnostic, not a gate)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/starroad-pagehide-probe.yml'
+      - 'tests/diagnostics/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install same WebKit release
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          if [ "$RUNNER_OS" = Linux ]; then
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
+            sudo apt-get install -y gdb
+          else
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install webkit
+          fi
+      - name: Probe
+        env:
+          TB_BROWSER: webkit
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          out="$RUNNER_TEMP/probe"; mkdir -p "$out"
+          python3 -m http.server 8765 --bind 127.0.0.1 >"$out/http.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          set +e
+          set -o pipefail
+          rc=0
+          node tests/diagnostics/manifest-abort-probe.cjs 2>&1 | tee "$out/manifest.log" || rc=1
+          GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst-return.log" \
+            node tests/diagnostics/starroad-return-trace.cjs 2>&1 | tee "$out/return.log" || rc=1
+          GST_DEBUG='2,webkit*:5,GST_STATES:4' GST_DEBUG_FILE="$out/gst.log" DEBUG=pw:browser \
+            node tests/diagnostics/pagehide-matrix.cjs 2>&1 | tee "$out/matrix.log" || rc=1
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pagehide-probe-${{ matrix.os }}
+          path: ${{ runner.temp }}/probe
+          retention-days: 14
