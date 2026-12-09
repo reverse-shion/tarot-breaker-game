@@ -9,11 +9,13 @@ const base = "http://127.0.0.1:8765";
   try {
     for (const inFlight of [false, true]) {
       const context = await browser.newContext();
+      // Keep the real-game manifest probe isolated from all off-origin traffic.
+      await context.route(url => url.origin !== base, route => route.abort());
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", e => errors.push(e.name + " | " + e.message));
       let held = false;
-      await page.route("**/lumiere_sprite_manifest.json", async route => {
+      await page.route(url => url.origin === base && url.pathname.endsWith("/lumiere_sprite_manifest.json"), async route => {
         if (inFlight && !held) { held = true; await new Promise(r => setTimeout(r, 3000)); }
         await route.continue().catch(() => {});
       });
