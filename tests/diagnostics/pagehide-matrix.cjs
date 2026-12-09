@@ -22,9 +22,10 @@ const cases = [
   ["pending", "nothing"], ["pending", "pause"], ["pending", "mute+pause"],
   ["playing", "nothing"], ["playing", "pause"], ["playing", "mute+pause"],
 ];
-const html = (media, action) => `<!doctype html><meta charset="utf-8"><button id="go">go</button><script>
-const a = ${media === "none" ? "null" : '(()=>{const a=new Audio('+JSON.stringify(audioUrl)+');a.loop=true;a.preload="auto";return a;})()'};
-const mediaState = phase => console.log("TBTRACE " + JSON.stringify({event:"matrix-media",phase,wall:Date.now(),duration:a?.duration,currentTime:a?.currentTime,paused:a?.paused,muted:a?.muted,readyState:a?.readyState,networkState:a?.networkState,error:a?.error?.code??null}));
+const compareLoop = process.env.TB_LOOP_COMPARE === "1";
+const html = (media, action, loop) => `<!doctype html><meta charset="utf-8"><button id="go">go</button><script>
+const a = ${media === "none" ? "null" : '(()=>{const a=new Audio('+JSON.stringify(audioUrl)+');a.loop='+JSON.stringify(loop)+';a.preload="auto";return a;})()'};
+const mediaState = phase => console.log("TBTRACE " + JSON.stringify({event:"matrix-media",phase,wall:Date.now(),loop:a?.loop,duration:a?.duration,currentTime:a?.currentTime,paused:a?.paused,muted:a?.muted,readyState:a?.readyState,networkState:a?.networkState,error:a?.error?.code??null}));
 if (a) a.addEventListener("loadedmetadata",()=>mediaState("metadata"));
 addEventListener("pagehide", () => {
   if (!a) return;
@@ -49,7 +50,7 @@ const server = http.createServer((req, res) => {
     return res.end(mp3.subarray(from, to + 1));
   }
   res.writeHead(200, { "content-type": "text/html" });
-  res.end(url.pathname === "/next.html" ? "<!doctype html>next" : html(url.searchParams.get("m"), url.searchParams.get("a")));
+  res.end(url.pathname === "/next.html" ? "<!doctype html>next" : html(url.searchParams.get("m"), url.searchParams.get("a"), url.searchParams.get("loop") !== "false"));
 });
 (async () => {
   await new Promise(r => server.listen(0, "127.0.0.1", r));
@@ -60,14 +61,15 @@ const server = http.createServer((req, res) => {
     for (const [media, action] of cases) {
       if (only && !only.has(`${media}/${action}`)) continue;
       for (let run = 1; run <= Number(process.env.TB_RUNS || 3); run++) {
+        for (const loop of compareLoop ? (run % 2 ? [true, false] : [false, true]) : [true]) {
         const context = await browser.newContext();
         await context.addInitScript(trace);
         const page = await context.newPage();
-        const label = `${media}/${action}#${run}`;
+        const label = `${media}/${action}#${run} loop=${loop}`;
         page.on("console", m => { if (m.text().startsWith("TBTRACE ")) console.log(label, m.text()); });
-        const result = { media, action, run, audio: path.basename(audioPath) };
+        const result = { media, action, run, loop, audio: path.basename(audioPath) };
         try {
-          await page.goto(`${base}/case.html?m=${media}&a=${encodeURIComponent(action)}`);
+          await page.goto(`${base}/case.html?m=${media}&a=${encodeURIComponent(action)}&loop=${loop}`);
           if (media === "idle" || media === "playing") await page.waitForTimeout(1000);
           const stop = watchStall(label, 10000);
           const start = Date.now();
@@ -81,6 +83,7 @@ const server = http.createServer((req, res) => {
         summary.push(result);
         console.log("MATRIX", JSON.stringify(result));
         await context.close();
+        }
       }
     }
   } finally { await browser.close(); server.close(); }
