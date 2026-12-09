@@ -75,7 +75,9 @@ test('actual Garden collision + controls bar foot crossing before knowledge and 
 test('official index loads the passage guard before game, and only the player controller is wrapped',()=>{
  const fs=require('node:fs');
  const html=fs.readFileSync('index.html','utf8'),game=fs.readFileSync('game.js','utf8');
- assert.ok(html.includes('garden-east-passage.js?v=20261015-b1'));
+ const bytes=fs.readFileSync(require('node:path').join(__dirname,'..','garden-east-passage.js'));
+ const version=require('node:crypto').createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex').slice(0,12);
+ assert.ok(html.includes(`garden-east-passage.js?v=${version}"`));
  assert.ok(html.indexOf('garden-east-passage.js')<html.indexOf('game.js?v='));
  assert.match(game,/navigation = createNavigator\(collision, 16\);\s*controls = createControls\(playerCollision, navigation\);/);
  assert.match(game,/wouldBlock\(from, to, eastPassageLine, false\)[^]*eastPassage\.routeKnown\(\)/);
