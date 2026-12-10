@@ -11,7 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Fixed budget: two runs per condition; no automatic retries.
         timing: [original, settled-control]
+        trial: [1, 2]
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -23,9 +25,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Generate observation-only copy of exact candidate harness
         run: |
           test "$(git rev-parse HEAD)" = ed9a0f67c52b35dcfdf3ecca787b631e63c3d391
@@ -38,6 +37,7 @@ jobs:
           b='     await page.reload({waitUntil:"domcontentloaded"});'
           assert original.count(a)==1 and original.count(b)==1
           extra=r'''   await context.addInitScript(()=>{
+            if(location.hostname!=="127.0.0.1")return;
             const id=String(performance.timeOrigin);
             const emit=(event,extra={})=>console.log("CARITAS DOC "+JSON.stringify({event,id,wall:Date.now(),url:location.href,body:document.body?.className??null,...extra}));
             emit("init");
@@ -83,9 +83,24 @@ jobs:
           TB_BROWSER: webkit
           TB_MANIFEST_TIMING: '${{ matrix.timing }}'
         run: |
-          python3 -m http.server 8765 --bind 127.0.0.1 >"$RUNNER_TEMP/tb-http.log" 2>&1 &
+          # Match the successful Caritas job's system Python; only diagnostic server readiness is added.
+          python3 --version
+          command -v python3
+          python3 -u -m http.server 8765 --bind 127.0.0.1 >"$RUNNER_TEMP/tb-http.log" 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/tb-http.log"' EXIT
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            kill -0 "$server" || { echo "DIAG SERVER EXIT"; exit 1; }
+            if curl --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:8765/index.html -o "$RUNNER_TEMP/tb-index-probe.html"; then
+              cmp index.html "$RUNNER_TEMP/tb-index-probe.html"
+              echo "DIAG SERVER READY exact index bytes"
+              break
+            fi
+            if [ "$attempt" = 10 ]; then echo "DIAG SERVER NOT READY"; exit 1; fi
+            sleep 1
+          done
+          ps -p "$server" -o pid,ppid,state,etime,command
+          lsof -nP -iTCP:8765 -sTCP:LISTEN || true
           export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
           set +e
           node "$RUNNER_TEMP/caritas-manifest-timing.cjs" >"$RUNNER_TEMP/caritas-manifest-timing.log" 2>&1
@@ -97,7 +112,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: caritas-manifest-timing-${{ matrix.timing }}
+          name: caritas-manifest-timing-${{ matrix.timing }}-${{ matrix.trial }}
           path: |
             ${{ runner.temp }}/caritas-manifest-timing.cjs
             ${{ runner.temp }}/caritas-manifest-timing.log
