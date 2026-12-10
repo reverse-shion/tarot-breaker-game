@@ -1,0 +1,117 @@
+name: Starroad Progress v1 recovery regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/starroad-progress-recovery.yml'
+      - 'progress.js'
+      - 'progress-resume.js'
+      - 'public-continue.js'
+      - 'route-registry.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Checkout exact recovery and legacy trees
+        run: |
+          git fetch --no-tags origin refs/heads/recovery/starroad-progress-v1-candidate-20261209
+          mkdir -p "$RUNNER_TEMP/tb-recovery"
+          git worktree add --detach "$RUNNER_TEMP/tb-recovery/recovery" 21e7cae6abdb6384f8999bf811b72de43a999c79
+          git worktree add --detach "$RUNNER_TEMP/tb-recovery/old" 790996ae4a03825433f489b6136e42d767570c1a
+          test "$(git -C "$RUNNER_TEMP/tb-recovery/recovery" rev-parse HEAD)" = 21e7cae6abdb6384f8999bf811b72de43a999c79
+          test "$(git -C "$RUNNER_TEMP/tb-recovery/old" rev-parse HEAD)" = 790996ae4a03825433f489b6136e42d767570c1a
+          cd "$RUNNER_TEMP/tb-recovery/recovery"
+          node scripts/verify-starroad-recovery.cjs
+      - name: Full recovery regression
+        working-directory: ${{ runner.temp }}/tb-recovery/recovery
+        run: node --test tests/*.test.cjs
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Same-origin disposable browser storage recovery
+        run: |
+          cd "$RUNNER_TEMP/tb-recovery"
+          printf '<!doctype html><meta charset="utf-8"><title>Isolated recovery test</title>' > recovery-probe.html
+          cat > recovery-test.cjs <<'JS'
+          "use strict";
+          const assert=require("node:assert/strict");
+          const {chromium}=require("playwright");
+          const {verify}=require(process.argv[2]);
+          const fs=require("node:fs");
+          const root=process.argv[3];
+          const files=["route-registry.js","progress.js","progress-resume.js","public-continue.js"];
+          const key="tarot-breaker:progress-v1";
+          const h=["alenon_prologue","landing_devil_memory","garden_shiopon_meet","garden_lumiere_gate","garden_star_gate_anomaly","garden_star_sand_route_known"];
+          const rescued=[...h,"hoshisuna_caritas_rescued"];
+          const ended=[...rescued,"hoshisuna_demo_ending_reached"];
+          const cases=[
+           ["alenon","intro",[],"not_joined",null,"alenon.html"],
+           ["star_country_landing","pad_ground",h.slice(0,2),"not_joined",null,"star-country-landing.html"],
+           ["star_gate_garden","south_gate",h,"joined_with_shion",null,"index.html"],
+           ["star_gate_garden","east_gate",h,"joined_with_shion","unknown-spawn","index.html"],
+           ["hoshisuna","west_entrance",h,"joined_with_shion","unknown-map","hoshisuna-main.html"],
+           ["hoshisuna","west_entrance",rescued,"joined_with_shion","unknown-map","hoshisuna-main.html"],
+           ["hoshisuna","cave_approach",ended,"joined_with_shion","unknown-map","hoshisuna-main.html"],
+           ["star_gate_garden","east_gate",ended,"joined_with_shion","unknown-spawn","index.html"],
+           ["star_gate_garden","south_gate",ended,"joined_with_shion","unknown-event","index.html"]
+          ];
+          (async()=>{
+           const browser=await chromium.launch({headless:true});
+           try{
+           const base="http://127.0.0.1:8766";
+           const context=await browser.newContext();
+           await context.route("**/*",r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+           const page=await context.newPage();
+           const inspect=async(version)=>{
+            await page.goto(base+"/recovery-probe.html");
+            for(const f of files) await page.addScriptTag({url:base+"/"+version+"/"+f});
+            return page.evaluate(key=>{
+             const writes=[];
+             const original={get:Storage.prototype.getItem,set:Storage.prototype.setItem,remove:Storage.prototype.removeItem,clear:Storage.prototype.clear};
+             Storage.prototype.setItem=function(...a){writes.push("setItem");return original.set.apply(this,a)};
+             Storage.prototype.removeItem=function(...a){writes.push("removeItem");return original.remove.apply(this,a)};
+             Storage.prototype.clear=function(...a){writes.push("clear");return original.clear.apply(this,a)};
+             try{
+              const before=localStorage.getItem(key);
+              const loaded=TarotProgressCore.createProgress({storage:localStorage}).load();
+              const next=TarotPublicContinue.assess(loaded);
+              return {before,after:localStorage.getItem(key),loaded,next,writes};
+             }finally{Storage.prototype.setItem=original.set;Storage.prototype.removeItem=original.remove;Storage.prototype.clear=original.clear;}
+            },key);
+           };
+           for(const [mapId,spawnId,completedEvents,companion,reason,entryFile] of cases){
+            const raw=JSON.stringify({version:1,checkpoint:{mapId,spawnId},completedEvents,companion});
+            await page.goto(base+"/recovery-probe.html");
+            await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key,raw});
+            const a=await inspect("recovery"),b=await inspect("old"),c=await inspect("recovery");
+            for(const x of [a,b,c]){assert.equal(x.before,raw);assert.equal(x.after,raw);assert.deepEqual(x.writes,[]);}
+            assert.equal(a.loaded.status,"valid");assert.equal(b.loaded.status,reason?"invalid":"valid");
+            if(reason)assert.equal(b.loaded.reason,reason);else assert.equal(b.next.ok,true);
+            assert.deepEqual(a,c);assert.equal(c.next.ok,true);assert.equal(c.next.url,"./"+entryFile+"?entry=continue");
+            assert.deepEqual(c.loaded.state,JSON.parse(raw));
+            console.log("BROWSER RECOVERY PASS",mapId,spawnId,completedEvents.length,b.loaded.status,reason);
+           }
+           await context.close();
+           console.log("BROWSER RECOVERY READ-ONLY PASS "+cases.length+"/"+cases.length);
+           }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node --check recovery-test.cjs
+          python3 -m http.server 8766 --bind 127.0.0.1 > "$RUNNER_TEMP/recovery-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node recovery-test.cjs "$RUNNER_TEMP/tb-recovery/recovery/scripts/verify-starroad-recovery.cjs" "$RUNNER_TEMP/tb-recovery"
