@@ -1,0 +1,62 @@
+name: Caritas encounter integration smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/caritas-encounter-browser.yml'
+      - 'tests/browser/caritas-encounter.cjs'
+      - 'hoshisuna-main-game.js'
+      - 'hoshisuna-main.html'
+permissions:
+  contents: read
+jobs:
+  encounter:
+    runs-on: ${{ matrix.scope == 'garden-audio-webkit' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [encounter, battle-ending, garden-audio, garden-audio-webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact candidate runtime and separate QA harness
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          cp tests/browser/caritas-encounter.cjs "$RUNNER_TEMP/caritas-encounter.cjs"
+          git rev-parse HEAD
+      - name: Install isolated browser QA tools
+        env:
+          TB_BROWSER: ${{ matrix.scope == 'garden-audio-webkit' && 'webkit' || 'chromium' }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          if [ "$TB_BROWSER" = webkit ]; then
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install webkit
+          else
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+      - name: Play actual encounter through touch input
+        env:
+          TB_BATTLE_ENDING: ${{ matrix.scope == 'battle-ending' && '1' || '0' }}
+          TB_GARDEN_AUDIO: ${{ (matrix.scope == 'garden-audio' || matrix.scope == 'garden-audio-webkit') && '1' || '0' }}
+          TB_BROWSER: ${{ matrix.scope == 'garden-audio-webkit' && 'webkit' || 'chromium' }}
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >"$RUNNER_TEMP/tb-http.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node "$RUNNER_TEMP/caritas-encounter.cjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: caritas-${{ matrix.scope }}-evidence
+          path: |
+            caritas-*.png
+            ${{ runner.temp }}/tb-http.log
+          if-no-files-found: ignore

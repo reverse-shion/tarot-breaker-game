@@ -10,6 +10,7 @@ const previewMode=!publicEntry&&params.getAll("preview").length===1?params.get("
 const encounterPreview=previewMode==="encounter";
 const actorEditorPreview=encounterPreview&&params.get("editor")==="actors";
 const transformationReplay=previewMode==="manifestation"||encounterPreview;
+const usesApproachLine=!transformationReplay||(encounterPreview&&!actorEditorPreview);
 const C=window.CaritasBattleCore, S=window.CaritasSpecialState;
 const tactical=C?.RULES==='tactical-v1';
 const CARD_IMAGES=Object.freeze({月:"./assets/tarot/major/18-the-moon.webp",力:"./assets/tarot/major/08-strength.webp",星:"./assets/tarot/major/17-the-star.webp"});
@@ -763,7 +764,7 @@ function hidePrompt(){
 // Own the stage before the first line. Free-roam follower positions must never
 // leak into the fixed seven-scene composition. The existing main dialogue and
 // official choice become visible only after the REAL Shiopon is beside Shion.
-function beginRegroup(next){
+function beginRegroup(next,lineEntry=false){
  if(story!=="idle"||!armed||busy)return;
  busy=true;story="regroup";lock();faceCaritas();
  const regroup=window.TarotHoshisunaManifestation?.regroup;
@@ -781,26 +782,44 @@ function beginRegroup(next){
    pendingRegroupNext=null;story="idle";busy=false;armed=false;unlock();
  };
  if(typeof regroup!=="function"){finish();return;}
- Promise.resolve().then(()=>regroup()).then(out=>{
+ Promise.resolve().then(async()=>{
+   if(lineEntry){
+     const staged=await window.TarotHoshisunaManifestation?.prepareApproach?.();
+     if(!staged?.completed)return {completed:false,reason:staged?.reason||"approach-stage-unavailable"};
+     faceCaritas();
+     return staged;
+   }
+   return regroup();
+ }).then(out=>{
    if(out?.completed===false){abort(out.reason);return;}
    finish();
  }).catch(error=>abort(error));
 }
-function notice(){
+function notice(lineEntry=false){
  if(story!=="idle"||!armed||!sceneReady()||busy)return;
- noticed=true;
+ if(!lineEntry)noticed=true;
  beginRegroup(()=>{
+   noticed=true;
    story="notice";
    saySequence(NOTICE,()=>{story="choice";showPrompt();});
- });
+ },lineEntry);
 }
-function offerAgain(){
+function offerAgain(lineEntry=false){
  if(story!=="idle"||!armed||busy)return;
- beginRegroup(()=>{story="choice";showPrompt();});
+ beginRegroup(()=>{story="choice";showPrompt();},lineEntry);
 }
+// Called synchronously by the player movement gate, not by a timer or tap probe.
+// A fresh northbound attempt reopens the choice after Leave or a failed regroup.
+function requestApproach(){
+ if(!usesApproachLine||!prompt||!root||story!=="idle"||done||busy||owned||!sceneReady())return false;
+ armed=true;
+ if(noticed)offerAgain(true);else notice(true);
+ return owned;
+}
+window.TarotCaritasApproach=Object.freeze({request:requestApproach});
 function tick(){
  if(!done && publicEntry?.rescued && sceneReady()){completeMapReturn();return;}
- if(story!=="idle"||done||!sceneReady())return;
+ if(story!=="idle"||done||!sceneReady()||usesApproachLine)return;
  const distance=distanceToCaritas();
  // Direct encounter preview opens near the star-beast. Trigger without requiring
  // extra movement, but only while the player is actually in the encounter area.
@@ -1404,7 +1423,17 @@ function finishRetreat(){
  battle=C.newGame();visualBattle=null;modalIndex=-1;committing=false;deliveryMethod=null;aiPanelOpen=false;
  story="idle";busy=false;armed=false;noticed=true;unlock();
  // Re-offer the *inspection choice* shortly after withdrawal, never auto-restart battle.
- setTimeout(()=>{if(story==="idle"&&!done){armed=true;tick();}},1300);
+ setTimeout(()=>{
+   if(story!=="idle"||done)return;
+   armed=true;
+   if(!usesApproachLine){tick();return;}
+   // A player who has already walked away must not be pulled back into the
+   // choice by the defeat retry timer. The next real northbound crossing
+   // remains sufficient to retry.
+   const shion=window.TarotStage?.getState?.().actors?.shion;
+   const line=window.TarotHoshisunaCollision?.APPROACH_LINE;
+   if(sceneReady()&&line&&shion&&shion.y<=line.y+8&&distanceToCaritas()<=REARM_RADIUS)offerAgain(true);
+ },1300);
  });
 }
 function finish(){

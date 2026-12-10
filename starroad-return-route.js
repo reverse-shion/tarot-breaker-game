@@ -5,7 +5,8 @@
   else root.TarotStarroadReturn=api;
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
   "use strict";
-  const WEST_LINE=Object.freeze({x:40,minY:454,maxY:506});
+  // Place the exit before the tap-to-move arrival tolerance near the map edge.
+  const WEST_LINE=Object.freeze({x:65,minY:454,maxY:506});
   const EDGE=Object.freeze({sourceMapId:"hoshisuna",destinationMapId:"star_gate_garden",spawnId:"east_gate",reason:"hoshisuna_to_garden"});
   const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1448&&p.y>=0&&p.y<=1086;
   function crossesWestExit(from,to){

@@ -8,11 +8,10 @@
   const arrival = location.search === "?from=garden";
   const continueUrl = location.search === "?entry=continue";
   const progress = root.TarotProgressCore.createProgress();
-  const reloading = root.performance?.getEntriesByType?.("navigation")[0]?.type === "reload";
-  const saved = reloading ? progress.load() : null;
-  const resume = continueUrl || (arrival && reloading && saved?.status === "valid" && atEntrance(saved.state));
-  const checkpointReload = resume && reloading && saved?.status === "valid" && atEntrance(saved.state);
-  if (!(arrival || continueUrl) || (!checkpointReload && !root.TarotRuntimeEntry.requireInternal({title:"./index.html"}).ok)) {
+  // Like the other public maps, a reload must return to Title. Only a
+  // fresh one-shot internal entry can open the runtime; Continue owns resume.
+  const resume = continueUrl;
+  if (!(arrival || continueUrl) || !root.TarotRuntimeEntry.requireInternal({title:"./index.html"}).ok) {
     root.__tarotRuntimeEntryRejected = true;
     if (!(arrival || continueUrl)) location.replace("./index.html");
     return;
@@ -29,10 +28,13 @@
   function atEntrance(state) {
     return state.checkpoint.mapId === checkpoint.mapId && state.checkpoint.spawnId === checkpoint.spawnId;
   }
+  function atStarroad(state) {
+    return state.checkpoint.mapId === checkpoint.mapId && ["west_entrance","cave_approach"].includes(state.checkpoint.spawnId);
+  }
   function prepare() {
     initial = read();
     if (resume) {
-      if (!atEntrance(initial)) throw Error("星砂の道の保存地点が一致しません");
+      if (!atStarroad(initial)) throw Error("星砂の道の保存地点が一致しません");
     } else {
       const receipt = JSON.parse(sessionStorage.getItem(handoff.HANDOFF_KEY));
       token = receipt?.token;
@@ -57,12 +59,25 @@
     return progress.completeEvent(rescue,checkpoint).persisted;
   }
   function departToGarden(){
+    if(!settled) root.TarotTransitionDebug?.report("west: arrival-not-settled");
     if(!settled) return false;
     const current=read();
-    if(!atEntrance(current)) return false;
+    if(!atStarroad(current)) root.TarotTransitionDebug?.report("west: checkpoint-mismatch");
+    if(!atStarroad(current)) return false;
     const issued=root.TarotStarroadReturn.issueReturn(handoff,root.sessionStorage,current,()=>crypto.randomUUID());
-    return issued.ok && root.TarotRuntimeEntry.navigate("./index.html?from=hoshisuna").ok;
+    if(!issued.ok){root.TarotTransitionDebug?.report("west: "+issued.reason);return false;}
+    const navigationResult=root.TarotRuntimeEntry.navigate("./index.html?from=hoshisuna");
+    root.TarotTransitionDebug?.report(navigationResult.ok?"west: navigation-issued":"west: "+navigationResult.reason);
+    return navigationResult.ok;
   }
-  root.TarotHoshisunaEntry = Object.freeze({publicMode:true, prepare, settle, saveRescue, departToGarden,
+  function recordEnding(){
+    if(!settled) return {ok:false};
+    const current=read();
+    if(!atStarroad(current)||!current.completedEvents.includes(rescue)) return {ok:false};
+    const result=progress.recordDemoEnding();
+    return {ok:result.persisted===true,repeat:result.repeat===true};
+  }
+  root.TarotHoshisunaEntry = Object.freeze({publicMode:true, prepare, settle, saveRescue, departToGarden, recordEnding,
+    get spawnId(){return resume && initial?.checkpoint.spawnId === "cave_approach" ? "cave_approach" : "west_entrance";},
     get rescued(){return initial?.completedEvents.includes(rescue) === true;}});
 })(window);

@@ -21,7 +21,7 @@
     }),
     hoshisuna: Object.freeze({
       mapId: "hoshisuna", entryFile: "hoshisuna-main.html", debugName: "星砂の道",
-      spawnIds: Object.freeze(["west_entrance"]), defaultSpawnId: "west_entrance",
+      spawnIds: Object.freeze(["west_entrance", "cave_approach"]), defaultSpawnId: "west_entrance",
     }),
   });
 
@@ -55,6 +55,10 @@
     hoshisuna_caritas_rescued: Object.freeze({
       eventId: "hoshisuna_caritas_rescued", mapId: "hoshisuna",
       checkpointSpawnId: "west_entrance", requires: Object.freeze(["garden_star_gate_anomaly", "garden_star_sand_route_known"]),
+    }),
+    hoshisuna_demo_ending_reached: Object.freeze({
+      eventId: "hoshisuna_demo_ending_reached", mapId: "hoshisuna",
+      checkpointSpawnId: "cave_approach", requires: Object.freeze(["hoshisuna_caritas_rescued"]),
     }),
   });
 

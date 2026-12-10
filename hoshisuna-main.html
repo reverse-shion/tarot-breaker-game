@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <meta name="theme-color" content="#0b1029" />
-    <title>TAROT BREAKER — 星砂・main同一ゲームエンジン検証</title>
+    <title>TAROT BREAKER — 星砂の道</title>
     <link rel="preload" as="image" href="./assets/maps/star-country-farthest-sky-background.webp" fetchpriority="high" />
     <link rel="preload" as="image" href="./assets/events/hoshisuna/map/starroad.webp?asset=c05db8c2" fetchpriority="high" />
     <link rel="preload" as="image" href="./assets/events/hoshisuna/map/falls.webp?asset=b1cbcf17" />
@@ -54,10 +54,16 @@
       }
     </style>
     <script src="./runtime-entry.js?v=title-entry-v1"></script>
-<script src="./route-registry.js"></script>
-<script src="./progress.js"></script>
+<script src="./route-registry.js?v=61d664f7ac7e"></script>
+<script src="./progress.js?v=e12bef5cd344"></script>
 <script src="./starroad-return-route.js"></script>
-<script src="./hoshisuna-public-entry.js"></script>
+<script src="./hoshisuna-public-entry.js?v=title-reload1"></script>
+<script>
+  if(new URLSearchParams(location.search).get("dev")==="hoshisuna")
+    document.write('<script src="./dev-checkpoints.js?v=136efcc115fa"><\/script>');
+</script>
+<link rel="stylesheet" href="./hoshisuna-demo-ending.css?v=8" />
+<script src="./hoshisuna-demo-ending.js?v=7" defer></script>
 <style id="hoshisuna-only-scene">
 /* Use main Garden's existing two-layer waterfall animation with Starroad's waterfall-only overlay. */
 .scene-background,.scene-fountain-base,.scene-fountain-water,
@@ -70,6 +76,7 @@
    The Garden's main waterfall-flow animation and two masked canvases remain unchanged. */
 #game-shell .scene-waterfall{display:block!important;z-index:11!important;pointer-events:none}
 .hoshi-caritas{display:block!important;z-index:6!important;pointer-events:none}
+body.caritas-resume-hidden .hoshi-caritas{display:none!important}
 .hoshi-caritas img{width:100%;height:100%;object-fit:contain}
 #game{z-index:7!important}
 .scene-foreground{z-index:10!important;pointer-events:none}
@@ -155,8 +162,8 @@
     <script src="./scene-effects.js?v=garden-arrival-v1" data-depth-url="./assets/events/hoshisuna/map/starroad-collision.json" defer></script>
     <script src="./lumiere-sway.js?v=lumiere-local-sway-v1" defer></script>
     <script src="./hoshisuna-caritas-collision.js" defer></script>
-    <script src="./caritas-manifestation-audio.js?v=invocation-skyfall-5500-v1" defer></script>
-    <script src="./hoshisuna-main-game.js?v=caritas-tarot-persistent-v3" data-collision-url="./assets/events/hoshisuna/map/starroad-collision.json" data-shiopon-base="./assets/sprites/shiopon/" data-lumiere-base="./assets/sprites/lumiere/" defer></script>
+    <script src="./map-transition-debug.js?v=1" defer></script>
+    <script src="./hoshisuna-main-game.js?v=caritas-tarot-persistent-v3&ending=preview-1" data-collision-url="./assets/events/hoshisuna/map/starroad-collision.json" data-shiopon-base="./assets/sprites/shiopon/" data-lumiere-base="./assets/sprites/lumiere/" defer></script>
     <script src="./shared-dialogue.js?v=20260920-dialogue-ui-v3" defer></script>
     <script src="./caritas-battle-core.js?v=written-reward-v1-20261029" defer></script>
 

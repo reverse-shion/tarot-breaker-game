@@ -3,6 +3,7 @@ on:
   pull_request:
     branches:
       - release/caritas-first-experience-20261203
+      - fix/starroad-garden-return-20261205
 permissions:
   contents: read
 jobs:
@@ -23,3 +24,4 @@ jobs:
           git rev-parse origin/main
           node scripts/event-preflight.cjs --target hoshisuna-caritas
           node scripts/event-preflight.cjs --target garden-east-passage
+          node scripts/event-preflight.cjs --target cave-demo-ending

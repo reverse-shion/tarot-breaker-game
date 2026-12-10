@@ -8,9 +8,11 @@ const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "alenon.html"), "utf8");
 
+function version(name){const b=fs.readFileSync(path.join(__dirname,"..",name));return require("node:crypto").createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex").slice(0,12);}
+
 test("Alenon loads Route Registry before Progress Core", () => {
-  const registry = source.indexOf('<script src="./route-registry.js?v=20260921-progress-v1"></script>');
-  const progress = source.indexOf('<script src="./progress.js?v=20260921-progress-v1"></script>');
+  const registry = source.indexOf(`<script src="./route-registry.js?v=${version("route-registry.js")}"></script>`);
+  const progress = source.indexOf(`<script src="./progress.js?v=${version("progress.js")}"></script>`);
   assert.ok(registry >= 0);
   assert.ok(progress > registry);
 });

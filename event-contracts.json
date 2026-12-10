@@ -69,6 +69,15 @@
       "segments": {
         "caritas-heart-resonance": "NOT TESTED"
       }
+    },
+    "hoshisuna-demo-ending": {
+      "map": "hoshisuna",
+      "status": "NOT TESTED",
+      "productionEnabled": false,
+      "startEvent": "tarot-breaker:demo-ending-start",
+      "segments": {
+        "cave-demo-ending": "NOT TESTED"
+      }
     }
   }
 }
