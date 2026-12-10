@@ -395,3 +395,28 @@ These records confirm the stated device behavior only. No claim of exact-SHA Saf
 | A: isolated Caritas encounter, battle start | 75b34acc2c96c17b9bf40b7e88bac0228622f2d3 | PASS — limited human audio observation | Product owner explicitly reported: 「75b34acの専用AをSafariで確認。戦闘BGMは正常に聞こえた。」 |
 
 Safari real-device observation; hardware/OS version not separately supplied. This closes the requested isolated battle BGM audibility check. It does not establish exact-runtime ordinary-route B battle BGM audibility, victory/fade/return audio, or the cause of the earlier B silence. The previously recorded exact-runtime B Safari operation/Garden return/Starroad re-entry/map BGM and afterimage observations remain valid for their stated scope. Automated WebKit return failures and independent review remain unresolved; no overall Device Gate PASS, main merge or production publication is authorized. Runtime is unchanged.
+
+
+## PR #247 — Starroad initial demo final isolated and integrated Device Gate (2026-12-10 JST)
+
+Exact tested runtime: `6368bbcb8398ac363da71d8c4b60177b0f776af3`. Human product owner explicitly confirmed all 13 requested checks PASS in ChatGPT at 21:56 JST, using the fixed A/B preview URLs. Integrated B: Safari private tab, official New Game through the normal route. Device model, OS and Safari version not restated; A's device/browser not independently identified beyond the owner checklist context. Source: [owner report](https://github.com/reverse-shion/tarot-breaker-game/pull/247#issuecomment-7586755474), [owner clarification](https://github.com/reverse-shion/tarot-breaker-game/pull/247#issuecomment-7587157122). Exact HTML delivery was separately confirmed by [run 48520486001](https://github.com/reverse-shion/tarot-breaker-game/actions/runs/48520486001); delivery is not a device test.
+
+| Check | Result | Explicit owner-observed scope |
+|---|---|---|
+| A isolated encounter | PASS | Battle BGM audible. |
+| B ordinary entry | PASS | Safari private tab, start from beginning through official Title. |
+| Garden east B passage to Starroad | PASS | Normal route traversable. |
+| Starroad reload / Continue | PASS | Restored successfully. |
+| Starroad return to Garden | PASS | Returned successfully. |
+| Garden re-entry to Starroad | PASS | Re-entry and map BGM normal. |
+| B ordinary battle | PASS | Battle BGM audible. |
+| Special attack / rescue | PASS | Expected sequence normal. |
+| Victory music | PASS | Audible. |
+| Map BGM after victory | PASS | Restored. |
+| Cave approach / ending | PASS | Ending sequence normal. |
+| Title Continue after rescue/ending | PASS | Rescued state restored. |
+| Initial frame / replay suppression | PASS | No Caritas flash, rebattle or blessing replay. |
+
+Owner clarified the initially reported Lumiere concern: the save was after the completed Lumiere conversation but before the Star Gate investigation, with the normal pre-anomaly gate. Continue returned to the Garden entrance checkpoint; Lumiere was present and his completed conversation did not repeat. This is consistent with separate garden_lumiere_gate and garden_star_gate_anomaly completion facts. After a fresh full event and reload, Lumiere was absent as expected. The original suspected post-aftermath lingering NPC is withdrawn; whether the inspect prompt reappeared on that initial intermediate checkpoint was not separately verified. No runtime fix or new device retest claimed.
+
+**DEVICE_RESULT: PASS for the 13 specified isolated/integration device checks on the exact runtime above.** No blanket coverage of all old saves, browser versions, interruption cases, or production deployment; no cause established for historical B silence or intermittent manifest pageerror. The residual manifest risk requires explicit owner acceptance before release, and independent final review and CI gates remain separate. Latest pre-evidence candidate be21e1f7bbb219cb8c2f5776816a32d3f2fbb90c has only docs/tests/workflows above the tested runtime. Historical device records retained without modification. No main merge, production publication, tag/deployment, or live AI communication authorized.
