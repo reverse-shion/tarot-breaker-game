@@ -1,0 +1,43 @@
+name: Starroad final fixed-SHA delivery check
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/starroad-final-delivery-check.yml']
+permissions:
+  contents: read
+jobs:
+  delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6368bbcb8398ac363da71d8c4b60177b0f776af3
+          persist-credentials: false
+      - name: Compare existing external delivery to exact approved test runtime
+        shell: bash
+        run: |
+          set -uo pipefail
+          test "$(git rev-parse HEAD)" = "6368bbcb8398ac363da71d8c4b60177b0f776af3" || exit 1
+          base='https://raw.githack.com/reverse-shion/tarot-breaker-game/6368bbcb8398ac363da71d8c4b60177b0f776af3'
+          failed=0
+          for spec in 'index.html' 'hoshisuna-main.html?dev=hoshisuna&battle=tactical&preview=encounter&camera=a02'; do
+            file="${spec%%\?*}"
+            tmp="$(mktemp)"
+            echo "DELIVERY $spec"
+            if curl --silent --show-error --fail --location --max-time 25 --output "$tmp" --write-out 'HTTP=%{http_code} type=%{content_type} time=%{time_total}\n' "$base/$spec"; then
+              if cmp -s "$file" "$tmp"; then
+                echo "EXACT SOURCE MATCH $file"
+              else
+                echo "DELIVERY MISMATCH $file"
+                head -c 300 "$tmp"
+                echo
+                failed=1
+              fi
+            else
+              echo "DELIVERY UNREACHABLE $file"
+              failed=1
+            fi
+            rm -f "$tmp"
+          done
+          exit "$failed"
