@@ -1,0 +1,122 @@
+name: Starroad Caritas manifest timing diagnostic
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/starroad-caritas-manifest-timing.yml'
+permissions:
+  contents: read
+jobs:
+  timing:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Fixed budget: two runs per condition; no automatic retries.
+        timing: [original, settled-control]
+        trial: [1, 2]
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ed9a0f67c52b35dcfdf3ecca787b631e63c3d391
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate observation-only copy of exact candidate harness
+        run: |
+          test "$(git rev-parse HEAD)" = ed9a0f67c52b35dcfdf3ecca787b631e63c3d391
+          test "$(git rev-parse HEAD:tests/browser/caritas-encounter.cjs)" = e185b5025adf2d47ebf5499d28be1f902a242e97
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import pathlib, sys
+          original=pathlib.Path("tests/browser/caritas-encounter.cjs").read_text()
+          root=pathlib.Path(sys.argv[1])
+          a='   const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));'
+          b='     await page.reload({waitUntil:"domcontentloaded"});'
+          assert original.count(a)==1 and original.count(b)==1
+          extra=r'''   await context.addInitScript(()=>{
+            if(location.hostname!=="127.0.0.1")return;
+            const id=String(performance.timeOrigin);
+            const emit=(event,extra={})=>console.log("CARITAS DOC "+JSON.stringify({event,id,wall:Date.now(),url:location.href,body:document.body?.className??null,...extra}));
+            emit("init");
+            addEventListener("pagehide",e=>emit("pagehide",{persisted:e.persisted}));
+            addEventListener("pageshow",e=>emit("pageshow",{persisted:e.persisted}));
+          });
+          '''
+          after=r'''
+           const timingTrace=(event,extra={})=>console.log("CARITAS TRACE "+JSON.stringify({event,wall:Date.now(),page:page.url(),...extra}));
+           const tracked=req=>req.isNavigationRequest()||/lumiere_sprite_manifest\.json|collision\.json/.test(req.url());
+           page.on("console",m=>{if(m.text().startsWith("CARITAS DOC "))console.log(m.text());});
+           page.on("pageerror",e=>timingTrace("pageerror",{message:e.message,stack:e.stack}));
+           page.on("request",req=>{if(tracked(req))timingTrace("request",{url:req.url()});});
+           page.on("response",res=>{if(tracked(res.request()))timingTrace("response",{url:res.url(),status:res.status()});});
+           page.on("requestfinished",req=>{if(tracked(req))timingTrace("requestfinished",{url:req.url()});});
+           page.on("requestfailed",req=>{if(tracked(req))timingTrace("requestfailed",{url:req.url(),failure:req.failure()});});
+           page.on("framenavigated",frame=>{if(frame===page.mainFrame())timingTrace("commit",{url:frame.url()});});
+          '''
+          before=r'''     if(process.env.TB_MANIFEST_TIMING==="settled-control"){
+                await page.waitForFunction(()=>document.body?.classList.contains("scene-ready")||document.body?.classList.contains("scene-load-error"),null,{timeout:75000});
+                assert(await page.locator("body").evaluate(e=>e.classList.contains("scene-ready")),"settled diagnostic initial scene failed");
+              }
+              timingTrace("before-reload",await page.evaluate(()=>({doc:String(performance.timeOrigin),body:document.body?.className??null})));
+          '''
+          post=r'''
+              timingTrace("after-reload",await page.evaluate(()=>({doc:String(performance.timeOrigin),body:document.body?.className??null})));
+          '''
+          result=original.replace(a,extra+a+after).replace(b,before+b+post)
+          # Prove that removing only the inserted observations/control returns the exact original.
+          restored=result.replace(extra,"",1).replace(after,"",1).replace(before,"",1).replace(post,"",1)
+          assert restored==original
+          (root/"caritas-manifest-timing.cjs").write_text(result)
+          PY
+          node --check "$RUNNER_TEMP/caritas-manifest-timing.cjs"
+      - name: Install identical isolated WebKit
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install webkit
+      - name: Compare exact Caritas assertions with lifecycle observations
+        env:
+          TB_BATTLE_ENDING: '0'
+          TB_GARDEN_AUDIO: '1'
+          TB_BROWSER: webkit
+          TB_MANIFEST_TIMING: '${{ matrix.timing }}'
+        run: |
+          # Match the successful Caritas job's system Python; only diagnostic server readiness is added.
+          python3 --version
+          command -v python3
+          python3 -u -m http.server 8765 --bind 127.0.0.1 >"$RUNNER_TEMP/tb-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/tb-http.log"' EXIT
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            kill -0 "$server" || { echo "DIAG SERVER EXIT"; exit 1; }
+            if curl --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:8765/index.html -o "$RUNNER_TEMP/tb-index-probe.html"; then
+              cmp index.html "$RUNNER_TEMP/tb-index-probe.html"
+              echo "DIAG SERVER READY exact index bytes"
+              break
+            fi
+            if [ "$attempt" = 10 ]; then echo "DIAG SERVER NOT READY"; exit 1; fi
+            sleep 1
+          done
+          ps -p "$server" -o pid,ppid,state,etime,command
+          lsof -nP -iTCP:8765 -sTCP:LISTEN || true
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          set +e
+          node "$RUNNER_TEMP/caritas-manifest-timing.cjs" >"$RUNNER_TEMP/caritas-manifest-timing.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/caritas-manifest-timing.log"
+          echo "Original assertion exit=$rc (never converted to PASS)"
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: caritas-manifest-timing-${{ matrix.timing }}-${{ matrix.trial }}
+          path: |
+            ${{ runner.temp }}/caritas-manifest-timing.cjs
+            ${{ runner.temp }}/caritas-manifest-timing.log
+            ${{ runner.temp }}/tb-http.log
+            caritas-*.png
+          if-no-files-found: warn
+          retention-days: 7
