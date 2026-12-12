@@ -1,0 +1,61 @@
+name: Starroad RawGitHack delivery audit
+# Manual delivery audit only: raw.githack serves External Content Notice to CI WebKit.
+# A delivery failure is not a game regression verdict; retain original checks for evidence.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ad42acaf04663986211898670f184fa9a30fd6d1
+      - name: Compare owner-tested raw.githack responses to exact source
+        shell: bash
+        run: |
+          set -u
+          base='https://raw.githack.com/reverse-shion/tarot-breaker-game/ad42acaf04663986211898670f184fa9a30fd6d1'
+          failed=0
+          for spec in 'index.html?from=hoshisuna' 'index.html' 'hoshisuna-main.html?entry=continue' 'game.js?v=garden-arrival-v1-lumiere-sway-v1-return-diagnostic1' 'hoshisuna-public-entry.js?v=title-reload1' 'garden-dev-bootstrap.js?v=phase-2a-5c-1' 'garden-public-continue.js?v=phase-2a-6c-garden'; do
+            file="${spec%%\?*}"
+            tmp="$(mktemp)"
+            echo "DELIVERY $spec"
+            if curl --silent --show-error --fail --location --max-time 20 --output "$tmp" --write-out 'status=%{http_code} final=%{url_effective} time=%{time_total}\n' "$base/$spec"; then
+              if cmp -s "$file" "$tmp"; then echo "EXACT SOURCE MATCH"; else echo "SOURCE MISMATCH $file"; failed=1; fi
+            else
+              echo "FETCH FAILED $spec"
+              failed=1
+            fi
+            rm -f "$tmp"
+          done
+          exit "$failed"
+  raw-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install WebKit
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps webkit
+      - name: Reproduce owner-tested fixed raw.githack build in isolated WebKit
+        env:
+          TB_BROWSER: webkit
+          TB_BASE: https://raw.githack.com/reverse-shion/tarot-breaker-game/ad42acaf04663986211898670f184fa9a30fd6d1
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node tests/browser/starroad-cold-continue.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: raw-starroad-failure-webkit
+          path: starroad-browser-failure.png
+          if-no-files-found: ignore

@@ -119,3 +119,16 @@ Release-status clarification (2026-10-15 audit):
 
 
 Current Draft candidate **does** load `garden-east-passage.js` from Garden `index.html`, guard the player (not NPC) crossing, and use the shared dialogue UI for Shion's warning. Fixed B-line candidate: (1398, 740) → (1398, 844). The earlier **position-only acceptance** was recorded on 2026-10-15, before the expanded three-check normal-route validation. After receiving a fixed-SHA normal route and 3-point checklist, the owner reported 「問題なかったよ」 for (1) pre-event B blockade with Shion warning, (2) passage opening after full Aftermath, and (3) opening preserved after reload/Continue, at runtime `587ed2e16b6e484993a54aca53a8eb4384188f39`. This is a **human scoped 3-check PASS**, not proof of every interruption, repeat-input, separate middle-state, existing-save migration, or Garden↔Landing roundtrip. [CI #38742867459](https://github.com/reverse-shion/tarot-breaker-game/actions/runs/38742867459) was 518/518 PASS at tested SHA; later documentation-only candidate [CI #38745957805](https://github.com/reverse-shion/tarot-breaker-game/actions/runs/38745957805) also 518/518 PASS, with runtime files unchanged. Full integration Device Gate, final release review, main merge and publication remain PENDING. See the exact scope in `docs/DEVICE_VERIFICATION_REGISTRY.md`.
+
+
+## Cave demo ending — tactical encounter developer checkpoint
+- Registry: `hoshisuna-encounter-ending` (event `hoshisuna-demo-ending`, segment `cave-demo-ending`, NOT TESTED until exact-build human verification).
+- Entry: `hoshisuna-main.html?dev=hoshisuna&battle=tactical&preview=encounter&camera=a02`.
+- The actual Caritas encounter and farewell must finish; the existing `caritas-departed` marker, completed encounter state, unlocked controls and real northbound cave crossing are required. No fabricated rescue or UI-only simulation.
+- Both entry modes run the same cave trigger, movement lock, card sequence, canonical dialogue and final links. Only the receipt backend differs: the preview holds its receipt in page memory; production retains the existing Progress checkpoint and Continue behavior. Reload restarts the encounter preview. No production Progress writes from the preview, no production route/trigger changes, no registration of a Device PASS by automation.
+
+
+## Cave demo ending — isolated ending-only developer checkpoint
+- Registry: `hoshisuna-ending-only` (same event/segment, NOT TESTED). Exact entry: `hoshisuna-ending-dev.html?dev=hoshisuna-ending-only`.
+- This explicit isolated fixture starts at the real ending runtime boundary with a frozen temporary rescued prerequisite. It does not certify rescue or cave crossing; the existing encounter checkpoint remains the integration route. It calls the same `TarotHoshisunaDemoEnding.start` and shared dialogue with a page-memory receipt; it does not load map, Progress or battle scripts. Invalid/mixed query is rejected. Reload discards the receipt.
+- Final art: existing cracked Chariot and official title logo; story text retained, action controls enabled only after reveal. No change to production cave gate or storage ownership. No inferred device PASS.

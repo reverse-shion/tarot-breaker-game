@@ -91,10 +91,40 @@
     receivingRuntime:"real dialogue.js Lumiere completion -> existing choice -> real Stage3 -> Aftermath",
     expectedFirstRuntimeState:"decoded present Garden (810,400), Shiopon joined, Lumiere unfinished, no gate choice",
     durableWritePolicy:"FORBIDDEN; observed real dialogue facts in in-memory Journey only"});
+  register("hoshisuna-encounter-ending", {event:"hoshisuna-demo-ending",segment:"cave-demo-ending",map:"hoshisuna",spawn:"Before Caritas approach line (1150,390)",
+    temporaryState:Object.freeze({caritasRescued:false,companion:"joined_with_shion"}),
+    requiredRuntime:Object.freeze(["hoshisuna-main.html","hoshisuna-main-game.js","caritas-battle-event.js","hoshisuna-caritas-outro.js","hoshisuna-demo-ending.js","shared-dialogue.js"]),
+    entryAction:"?dev=hoshisuna&battle=tactical&preview=encounter; complete real rescue, then walk north across the cave threshold",
+    emittedSignal:"tarot-breaker:demo-ending-start",
+    receivingRuntime:"real Caritas map farewell and shared cave trigger / ending sequence",
+    expectedFirstRuntimeState:"ordinary encounter preview south of the real approach line, rescue unfinished; cross the line to start the encounter; ending cannot start before real completion",
+    durableWritePolicy:"FORBIDDEN for production Progress; ending receipt held in page memory only"});
+  register("hoshisuna-ending-only", {event:"hoshisuna-demo-ending",segment:"cave-demo-ending",map:"hoshisuna",spawn:"isolated ending entry (no map traversal)",
+    temporaryState:Object.freeze({caritasRescued:true,companion:"joined_with_shion",fixture:true}),
+    requiredRuntime:Object.freeze(["hoshisuna-ending-dev.html","hoshisuna-ending-dev.js","hoshisuna-demo-ending.js","hoshisuna-demo-ending.css","shared-dialogue.js","shared-dialogue.css"]),
+    entryAction:"hoshisuna-ending-dev.html?dev=hoshisuna-ending-only; explicit start button",
+    emittedSignal:"tarot-breaker:demo-ending-start",
+    receivingRuntime:"real TarotHoshisunaDemoEnding.start with injected page-memory receipt",
+    expectedFirstRuntimeState:"registered isolated fixture; real stop, dark, card and dialogue sequence",
+    durableWritePolicy:"FORBIDDEN; no production Progress, map runtime or storage loaded"});
   Object.freeze(definitions);
   function get(id) { return Object.prototype.hasOwnProperty.call(definitions, id) ? definitions[id] : null; }
   function list() { return Object.values(definitions); }
   function isDevRequest(search) { return new URLSearchParams(search || "").has("dev"); }
-  function resolve(search) { return get(new URLSearchParams(search || "").get("dev")); }
+  function resolve(search) {
+    const p=new URLSearchParams(search || ""),dev=p.get("dev");
+    if(dev==="hoshisuna"||dev==="hoshisuna-encounter-ending"){
+      return dev==="hoshisuna"&&p.getAll("dev").length===1&&p.getAll("preview").length===1&&
+        p.get("preview")==="encounter"&&p.getAll("battle").length===1&&p.get("battle")==="tactical"&&
+        !p.has("from")&&!p.has("entry")&&!p.has("editor")?get("hoshisuna-encounter-ending"):null;
+    }
+    if(dev==="hoshisuna-ending-only"){
+      const keys=[...p.keys()];
+      return keys.every(k=>["dev","blessing","utm_source"].includes(k)&&p.getAll(k).length===1)&&
+        (!p.has("blessing")||["on","off"].includes(p.get("blessing")))&&
+        (!p.has("utm_source")||p.get("utm_source")==="chatgpt.com")?get(dev):null;
+    }
+    return get(dev);
+  }
   return Object.freeze({definitions, get, list, resolve, isDevRequest});
 });

@@ -1,0 +1,75 @@
+name: Starroad browser regression
+on:
+  pull_request:
+    branches: [main, fix/starroad-garden-return-20261205]
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: browser (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {browser: chromium, os: ubuntu-24.04, label: chromium, playwright: '1.56.1'}
+          - {browser: webkit, os: ubuntu-24.04, label: webkit, playwright: '1.59.0'}
+          - {browser: webkit, os: macos-15, label: webkit-macos, playwright: '1.56.1'}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser QA tools outside repository
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tb-browser" --no-audit --no-fund playwright@${{ matrix.playwright }}
+          if [ "$RUNNER_OS" = Linux ]; then
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+          else
+            "$RUNNER_TEMP/tb-browser/node_modules/.bin/playwright" install ${{ matrix.browser }}
+          fi
+      # Linux WPE/GStreamer only: WebKit bug 302541, verified by #248.
+      # Keep the original test, timeouts, and other browser configurations.
+      - name: Configure verified Linux WebKit audio output
+        if: matrix.label == 'webkit'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio gstreamer1.0-tools gstreamer1.0-plugins-base-apps
+          pulseaudio --start --exit-idle-time=-1 --log-target="file:$RUNNER_TEMP/tb-pulse.log"
+          for i in $(seq 1 20); do pactl info >/dev/null 2>&1 && break; sleep 0.5; done
+          pactl info
+          pactl load-module module-null-sink sink_name=tb_ci_audio sink_properties=device.description=TB_CI_Audio
+          pactl set-default-sink tb_ci_audio
+          pactl set-sink-mute tb_ci_audio 0
+          pactl set-sink-volume tb_ci_audio 100%
+          pactl list short sinks
+          gst-inspect-1.0 pulsesink >/dev/null
+          echo "PULSE_SINK=tb_ci_audio" >> "$GITHUB_ENV"
+      - name: Real browser Continue and Garden return (isolated localhost)
+        env:
+          TB_BROWSER: ${{ matrix.browser }}
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/tb-http.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node tests/browser/starroad-cold-continue.cjs
+      - name: Warm old-main URL cache and verify corrected Garden boot and movement
+        if: matrix.label == 'chromium'
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/tb-cache-http.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export NODE_PATH="$RUNNER_TEMP/tb-browser/node_modules"
+          node --check tests/browser/garden-mixed-cache.cjs
+          node tests/browser/garden-mixed-cache.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: starroad-failure-${{ matrix.label }}
+          path: starroad-browser-failure.png
+          if-no-files-found: ignore

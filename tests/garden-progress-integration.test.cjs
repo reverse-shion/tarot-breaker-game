@@ -8,10 +8,12 @@ test("Garden Progress observer remains valid JavaScript",()=>{
   assert.doesNotThrow(()=>new Function(observer));
 });
 
+function version(name){const b=fs.readFileSync(path.join(__dirname,"..",name));return require("node:crypto").createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex").slice(0,12);}
+
 test("Garden loads Progress bridge without editing story ownership",()=>{
-  const registry=html.indexOf("./route-registry.js?v=20260921-progress-v1");
-  const progress=html.indexOf("./progress.js?v=20260921-progress-v1");
-  const bridge=html.indexOf("./garden-progress-observer.js?v=phase-2a-5c-transit-1");
+  const registry=html.indexOf(`./route-registry.js?v=${version("route-registry.js")}"`);
+  const progress=html.indexOf(`./progress.js?v=${version("progress.js")}"`);
+  const bridge=html.indexOf(`./garden-progress-observer.js?v=${version("garden-progress-observer.js")}"`);
   assert.ok(registry>=0 && progress>registry && bridge>progress);
   assert.match(dialogue,/story\.shioponDone = true;/);
   assert.match(dialogue,/story\.lumiereDone = true;/);
